@@ -19,11 +19,15 @@ target/
 *.iml
 *.ipr
 
+composer.lock
+
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/
 /backup/
 /dist/
+/vendor/
+/tmp/
 /nbdist/
 /.nb-gradle/
 build/

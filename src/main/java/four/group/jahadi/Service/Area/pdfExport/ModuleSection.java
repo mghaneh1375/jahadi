@@ -11,5 +11,6 @@ import java.util.List;
 @AllArgsConstructor
 public class ModuleSection {
     private String title;
+    private int priority;
     private List<SubModuleSection> subModules;
 }
