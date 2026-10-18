@@ -12,4 +12,5 @@ public class PatientHeader {
     private String fileCode;
     private String nationalCode;
     private String genderAge;
+    private String insurance;
 }

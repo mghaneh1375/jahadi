@@ -117,6 +117,8 @@ public class PatientReportHtmlBuilder {
             sb.append("<td class=\"label\">جنسیت / سن:</td>");
             sb.append("<td>").append(esc(p.getGenderAge())).append("</td>\n");
             sb.append("</tr>\n");
+            sb.append("<tr><td class=\"label\">بیمه:</td><td colspan=\"3\">")
+                    .append(esc(p.getInsurance())).append("</td></tr>\n");
             sb.append("</table>\n");
             sb.append("</div>\n");
         }
@@ -146,14 +148,20 @@ public class PatientReportHtmlBuilder {
                             for (VisitBlock v : sm.getVisits()) {
                                 if (v == null) continue;
                                 sb.append("<div class=\"visit\">\n");
-                                sb.append("<div class=\"visit-meta\">\n");
-                                sb.append("<span class=\"field\">پزشک: <b>")
-                                        .append(esc(v.getDoctorName()))
-                                        .append("</b></span>\n");
-                                sb.append("<span class=\"field\">زمان پذیرش: <b>")
-                                        .append(esc(v.getReceptionTime()))
-                                        .append("</b></span>\n");
-                                sb.append("</div>\n");
+                                if (v.getDoctorName() != null || v.getReceptionTime() != null) {
+                                    sb.append("<div class=\"visit-meta\">\n");
+                                    if (v.getDoctorName() != null) {
+                                        sb.append("<span class=\"field\">")
+                                                .append(esc(v.getDoctorLabel() == null ? "پزشک" : v.getDoctorLabel()))
+                                                .append(": <b>").append(esc(v.getDoctorName())).append("</b></span>\n");
+                                    }
+                                    if (v.getReceptionTime() != null) {
+                                        sb.append("<span class=\"field\">")
+                                                .append(esc(v.getTimeLabel() == null ? "زمان پذیرش" : v.getTimeLabel()))
+                                                .append(": <b>").append(esc(v.getReceptionTime())).append("</b></span>\n");
+                                    }
+                                    sb.append("</div>\n");
+                                }
 
                                 if (v.getQuestions() != null) {
                                     for (RenderedQuestion rq : v.getQuestions()) {

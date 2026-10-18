@@ -19,6 +19,9 @@ import java.util.Optional;
 @Repository
 public interface TripRepository extends MongoRepository<Trip, ObjectId>, FilterableRepository<Trip> {
 
+    @Query(value = "{'areas.id': {$in: ?0}}", fields = "{'areas.id': 1, 'areas.name': 1}")
+    List<Trip> findAreaNamesByAreaIds(List<ObjectId> areaIds);
+
     @Query(value = "{ $and: [{'groupsWithAccess.groupId': ?0}, {'startAt': {$lte: ?1}}, {'endAt': {$gte: ?1}}] }", fields = "{'name': 1, 'areas.name': 1, 'areas._id': 1}")
     List<Trip> findActivesByGroupId(ObjectId groupId, LocalDateTime curr);
 

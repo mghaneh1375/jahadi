@@ -17,4 +17,5 @@ public class TripInfo {
     private ObjectId areaId;
     private String areaName;
     private String tripName;
+    private String city;
 }

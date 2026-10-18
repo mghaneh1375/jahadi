@@ -2,6 +2,7 @@ package four.group.jahadi.Tests.Modules;
 
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Tests.Modules.SubModules.ExternalReferral;
+import four.group.jahadi.Tests.Modules.SubModules.Physiotheraphy.PhysiotherapyFixForm;
 import four.group.jahadi.Tests.Modules.SubModules.Physiotheraphy.PhysiotherapyForm;
 import four.group.jahadi.Tests.Modules.SubModules.Visit;
 
@@ -20,7 +21,8 @@ public class Physiotherapy {
                         List.of(
                                 Visit.make(moduleName),
                                 ExternalReferral.make(moduleName),
-                                PhysiotherapyForm.make(moduleName)
+                                PhysiotherapyForm.make(moduleName),
+                                PhysiotherapyFixForm.make(moduleName)
                         )
                 )
                 .build();

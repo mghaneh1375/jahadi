@@ -2,6 +2,7 @@ package four.group.jahadi.Service.Area;
 
 import com.mongodb.DuplicateKeyException;
 import four.group.jahadi.DTO.ModuleForms.PatientFormData;
+import four.group.jahadi.DTO.Patient.GroupPatientFilter;
 import four.group.jahadi.DTO.Patient.InquiryPatientData;
 import four.group.jahadi.DTO.Patient.PatientData;
 import four.group.jahadi.DTO.Patient.TrainFormData;
@@ -18,7 +19,8 @@ import four.group.jahadi.Models.Area.*;
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Models.Question.*;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
-import four.group.jahadi.Repository.Area.impl.PatientAreaReport;
+import four.group.jahadi.Repository.Area.GroupPatientsRepository;
+import four.group.jahadi.Repository.Area.impl.GroupPatientAreaOption;
 import four.group.jahadi.Repository.ModuleRepository;
 import four.group.jahadi.Repository.PatientRepository;
 import four.group.jahadi.Repository.TripRepository;
@@ -61,6 +63,7 @@ public class PatientServiceInArea {
 
     public final static String UPLOAD_FOLDER = "patients_docs";
     private final PatientsInAreaRepository patientsInAreaRepository;
+    private final GroupPatientsRepository groupPatientsRepository;
     private final ModuleRepository moduleRepository;
     private final PatientRepository patientRepository;
     private final TripRepository tripRepository;
@@ -115,28 +118,19 @@ public class PatientServiceInArea {
     }
 
     public ResponseEntity<HashMap> getGroupPatients(
-            ObjectId groupId, ObjectId tripId, ObjectId areaId,
-            Integer pageIndex, Integer pageSize,
-            String searchKey, boolean needTotalSize
+            ObjectId groupId, GroupPatientFilter filter,
+            Integer pageIndex, Integer pageSize, boolean needTotalSize
     ) {
-        List<PatientAreaReport> list = patientsInAreaRepository.getGroupPatients(
-                pageIndex * pageSize, pageSize,
-                groupId, tripId, areaId
-        );
-        HashMap<String, Object> hashMap = new HashMap<>();
-        hashMap.put("patients", list);
+        GroupPatientsRepository.PatientPage page = groupPatientsRepository.findPatients(
+                groupId, filter, pageIndex * pageSize, pageSize, needTotalSize);
+        HashMap<String, Object> response = new HashMap<>();
+        response.put("patients", page.getPatients());
+        if (needTotalSize) response.put("totalElements", page.getTotalElements());
+        return ResponseEntity.ok(response);
+    }
 
-        if (needTotalSize) {
-            Long totalElements = patientsInAreaRepository.getGroupPatientsCount(
-                    groupId, tripId, areaId
-            );
-            hashMap.put("totalElements", totalElements == null ? 0 : totalElements);
-        }
-
-        return new ResponseEntity<>(
-                hashMap,
-                HttpStatus.OK
-        );
+    public ResponseEntity<List<GroupPatientAreaOption>> getGroupPatientFilterAreas(ObjectId groupId) {
+        return ResponseEntity.ok(groupPatientsRepository.findFilterAreas(groupId));
     }
 
     public void getPatientsExcelReport(

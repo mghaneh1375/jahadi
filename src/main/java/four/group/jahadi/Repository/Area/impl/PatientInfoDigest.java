@@ -2,6 +2,9 @@ package four.group.jahadi.Repository.Area.impl;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import four.group.jahadi.Enums.Insurance;
+import four.group.jahadi.Enums.AgeType;
+import four.group.jahadi.Enums.IdentifierType;
+import four.group.jahadi.Enums.Sex;
 import four.group.jahadi.Models.DateSerialization;
 import four.group.jahadi.Models.ObjectIdSerialization;
 import lombok.AllArgsConstructor;
@@ -23,6 +26,11 @@ public class PatientInfoDigest {
     private ObjectId id;
     private String name;
     private String identifier;
+    @Field("identifier_type")
+    private IdentifierType identifierType;
+    @Field("age_type")
+    private AgeType ageType;
+    private Sex sex;
     private String phone;
     private Insurance insurance;
 

@@ -19,6 +19,9 @@ import java.util.Optional;
 @Repository
 public interface PatientsDrugRepository extends MongoRepository<PatientDrug, ObjectId>, FilterableRepository<PatientsInArea> {
 
+    @Query(value = "{patientId: ?0, areaId: {$in: ?1}}")
+    List<PatientDrug> findByPatientIdAndAreaIdIn(ObjectId patientId, List<ObjectId> areaIds);
+
     @Aggregation(pipeline = {
             "{ $match:  {$and :[{'areaId': ?0}," +
                     "?#{ [1] == null ? { '_id': {$exists: true}} : { 'patient_id' : [1] } }," +

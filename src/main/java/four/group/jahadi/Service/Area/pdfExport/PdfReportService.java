@@ -32,13 +32,21 @@ public class PdfReportService {
     private final UserRepository userRepository;
     private final PatientReportHtmlBuilder patientReportHtmlBuilder;
     private final PhpPdfConverter phpPdfConverter;
+    private final PatientServicesReportBuilder patientServicesReportBuilder;
 
     public byte[] generatePdf(
             Patient patient,
             List<PatientsInArea> patientForms
     ) {
+        patientForms = patientForms == null ? Collections.emptyList() : patientForms.stream()
+                .filter(Objects::nonNull)
+                .filter(record -> Objects.equals(patient.getId(), record.getPatientId()))
+                .sorted(Comparator.comparing(PatientsInArea::getCreatedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.toList());
         Map<ObjectId, List<PatientReferral>> referralsByModule = patientForms.stream()
-                .flatMap(pf -> pf.getReferrals().stream())
+                .flatMap(pf -> pf.getReferrals() == null ? java.util.stream.Stream.empty() : pf.getReferrals().stream())
+                .filter(Objects::nonNull)
                 .filter(r -> r.getModuleId() != null)
                 .collect(Collectors.groupingBy(PatientReferral::getModuleId));
 
@@ -51,6 +59,7 @@ public class PdfReportService {
                 .fileCode(String.valueOf(patient.getPatientNo()))
                 .nationalCode(patient.getIdentifier())
                 .genderAge(buildGenderAge(patient))
+                .insurance(patient.getInsurance() == null ? "-" : patient.getInsurance().getFaTranslate())
                 .build();
 
         List<ModuleSection> sections = new ArrayList<>();
@@ -60,6 +69,9 @@ public class PdfReportService {
                 sections.add(sec);
             }
         }
+
+        sections.addAll(patientServicesReportBuilder.build(patient, patientForms, modules));
+        sections.sort(Comparator.comparingInt(ModuleSection::getPriority).reversed());
 
         PdfReportModel model = PdfReportModel.builder()
                 .patient(header)
@@ -98,8 +110,8 @@ public class PdfReportService {
         }
 
         List<SubModuleSection> subSections = new ArrayList<>();
-        for (SubModule sm : module.getSubModules()) {
-            List<FormWithRef> forms = formsBySubModule.getOrDefault(sm.getId(), Collections.emptyList());
+        for (SubModule sm : module.getSubModules() == null ? Collections.<SubModule>emptyList() : module.getSubModules()) {
+            List<FormWithRef> forms = formsBySubModule.getOrDefault(sm.getId(), new ArrayList<>());
 
             // مرتب‌سازی بر اساس created_at
             forms.sort(Comparator.comparing(fw -> fw.form.getCreatedAt(),
@@ -146,9 +158,7 @@ public class PdfReportService {
         }
 
         String doctor = doctorNames.getOrDefault(form.getDoctorId(), "-");
-        String time = Utility.convertUTCDateToJalali(
-                form.getCreatedAt()
-        );
+        String time = form.getCreatedAt() == null ? null : Utility.convertUTCDateToJalali(form.getCreatedAt());
 
         return VisitBlock.builder()
                 .doctorName(doctor)
@@ -231,8 +241,8 @@ public class PdfReportService {
     }
 
     private String buildGenderAge(Patient p) {
-        String gender = p.getSex().getFaTranslate();
-        String age = p.getAgeType().getFaTranslate();
+        String gender = p.getSex() == null ? "-" : p.getSex().getFaTranslate();
+        String age = p.getAgeType() == null ? "-" : p.getAgeType().getFaTranslate();
         return gender + " - " + age;
     }
 

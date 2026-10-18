@@ -14,6 +14,9 @@ import java.util.Optional;
 
 public interface ExternalReferralRepository extends
         MongoRepository<ExternalReferralService, ObjectId>, FilterableRepository<ExternalReferralService>  {
+    @Query(value = "{patientId: ?0, areaId: {$in: ?1}}")
+    List<ExternalReferralService> findByPatientIdAndAreaIdIn(ObjectId patientId, List<ObjectId> areaIds);
+
     @Query(value = "{patientId: ?0, areaId: ?1, formId: ?2}")
     List<ExternalReferralService> findServices(ObjectId patientId, ObjectId areaId, ObjectId formId);
 
