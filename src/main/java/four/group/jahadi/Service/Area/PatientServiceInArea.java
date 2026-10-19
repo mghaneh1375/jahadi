@@ -561,23 +561,33 @@ public class PatientServiceInArea {
                 .filter(patientReferral -> patientReferral.getModuleId().equals(srcModuleId))
                 .findFirst().orElseThrow(NotAccessException::new);
 
-        Optional<ModuleInArea> tmp = foundArea
-                .getModules()
-                .stream()
-                .filter(m -> m.getModuleId().equals(subModule.getReferTo()))
-                .findFirst();
+        Set<ObjectId> destinationIds = new LinkedHashSet<>();
+        if ("غربالگری پایه".equals(module.getName()) && "غربالگری مامایی".equals(subModule.getName())) {
+            for (String destinationName : List.of("مامایی", "متخصص زنان")) {
+                Module destination = moduleRepository.findByName(destinationName);
+                if (destination != null && destination.getId() != null)
+                    destinationIds.add(destination.getId());
+            }
+        } else if (subModule.getReferTo() != null) {
+            destinationIds.add(subModule.getReferTo());
+        }
 
-        if (tmp.isEmpty())
+        destinationIds.retainAll(foundArea.getModules().stream()
+                .map(ModuleInArea::getModuleId)
+                .collect(Collectors.toSet()));
+        if (destinationIds.isEmpty())
             return;
 
-        patientInArea.setReferrals(
-                doAddReferral(
-                        patientInArea.getReferrals(),
-                        subModule.getReferTo(),
-                        true,
-                        null, userId
-                )
-        );
+        for (ObjectId destinationId : destinationIds) {
+            patientInArea.setReferrals(
+                    doAddReferral(
+                            patientInArea.getReferrals(),
+                            destinationId,
+                            true,
+                            null, userId
+                    )
+            );
+        }
         patientsInAreaRepository.save(patientInArea);
     }
 
