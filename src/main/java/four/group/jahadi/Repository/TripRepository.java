@@ -47,6 +47,9 @@ public interface TripRepository extends MongoRepository<Trip, ObjectId>, Filtera
     })
     List<Trip> findActiveTripFullByGroupId(ObjectId groupId, LocalDateTime now);
 
+    @Query(value = "{ 'areas': { $elemMatch: { 'startAt': { $lte: ?0 }, 'endAt': { $gte: ?0 } } } }", sort = "{'_id': 1}")
+    List<Trip> findActiveTripsFull(LocalDateTime now);
+
     @Query(value = "{'groupsWithAccess.groupId': ?0}", fields = "{'name': 1, 'areas.name': 1, 'areas.id': 1, 'projectId': 1, 'groupsWithAccess': 1}", sort = "{'_id': 1}")
     Page<Trip> findByGroupIdWithPagination(ObjectId groupId, Pageable pageable);
 

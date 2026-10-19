@@ -81,6 +81,17 @@ public class Jobs {
         if (cache != null) {
             cache.clear();
         }
+        cache = cacheManager.getCache("admin-members-report");
+        if (cache != null) {
+            cache.clear();
+        }
+        for (String cacheName : new String[] {"admin-all-trips", "admin-trips-per-month", "admin-per-province-trips",
+                "admin-patients-stat", "admin-patients-answers"}) {
+            cache = cacheManager.getCache(cacheName);
+            if (cache != null) {
+                cache.clear();
+            }
+        }
         cache = cacheManager.getCache("group-trips-per-month");
         if (cache != null) {
             cache.clear();

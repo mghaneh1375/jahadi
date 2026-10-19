@@ -37,10 +37,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static four.group.jahadi.Service.dashboard.JahadgarDashboardService.IN_PROGRESS;
 import static four.group.jahadi.Service.dashboard.JahadgarDashboardService.fetchAreaLaunchMode;
 
 @Service
@@ -52,6 +50,7 @@ public class GroupDashboardService {
     private final ProjectRepository projectRepository;
     private final ModuleRepository moduleRepository;
     private final CacheManager cacheManager;
+    private final ActiveTripsReportService activeTripsReportService;
 
     public ResponseEntity<JahadgarCartable> cartable(
             ObjectId userId
@@ -167,136 +166,9 @@ public class GroupDashboardService {
         return ResponseEntity.ok().body(result);
     }
 
-    public ResponseEntity<ActiveTripsCartable> activeTripsReport(
-            ObjectId userId
-    ) {
-        List<Trip> trips = tripRepository.findActiveTripFullByGroupId(userId, LocalDateTime.now());
-        List<AreaStat> activeTrips = new ArrayList<>();
-        Set<ObjectId> userIds = new HashSet<>();
-
-        for (Trip trip : trips) {
-            for (Area area : trip.getAreas()) {
-                String areaLaunchMode = fetchAreaLaunchMode(area.getStartAt(), area.getEndAt());
-                if(!areaLaunchMode.equals(IN_PROGRESS))
-                    continue;
-
-                userIds.addAll(area.getMembers());
-                AreaStat areaStat = AreaStat
-                        .builder()
-                        .id(area.getId())
-                        .name(area.getName())
-                        .role("مسئول اردو")
-                        .tripName(trip.getName())
-                        .city(area.getCity())
-                        .start(area.getStartAt())
-                        .end(area.getEndAt())
-                        .isOwner(true)
-                        .moduleStats(
-                                area.getModules() == null
-                                        ? null
-                                        : area.getModules()
-                                        .stream()
-                                        .filter(moduleInArea -> moduleInArea.getMembers() != null)
-                                        .map(moduleInArea ->
-                                                ModuleStat
-                                                        .builder()
-                                                        .id(moduleInArea.getModuleId())
-                                                        .name(moduleInArea.getModuleName())
-                                                        .build())
-                                        .collect(Collectors.toList())
-                        )
-                        .status(fetchAreaLaunchMode(area.getStartAt(), area.getEndAt()))
-                        .members(area.getMembers())
-                        .build();
-
-                activeTrips.add(areaStat);
-            }
-        }
-
-        ActiveTripsCartable activeTripsCartable = null;
-        if (!activeTrips.isEmpty()) {
-            final List<User> members = userIds.isEmpty()
-                    ? null
-                    : userRepository.findByIdsIn(new ArrayList<>(userIds));
-
-            List<PatientStatistics> statistics = patientsInAreaRepository.getPatientStatisticsByAreasAndModules(
-                    activeTrips
-                            .stream()
-                            .map(AreaStat::getId)
-                            .collect(Collectors.toList()),
-                    activeTrips
-                            .stream()
-                            .map(AreaStat::getModuleStats)
-                            .filter(Objects::nonNull)
-                            .flatMap(List::stream)
-                            .map(ModuleStat::getId)
-                            .distinct()
-                            .collect(Collectors.toList()),
-                    userId
-            );
-
-            activeTrips.forEach(areaStat -> {
-                AtomicInteger maleMembers = new AtomicInteger(0);
-                AtomicInteger femaleMembers = new AtomicInteger(0);
-
-                if (members != null) {
-                    members
-                            .stream()
-                            .filter(user -> areaStat.getMembers() != null && areaStat.getMembers().contains(user.getId()))
-                            .forEach(user -> {
-                                if (user.getSex().equals(Sex.MALE))
-                                    maleMembers.getAndIncrement();
-                                else
-                                    femaleMembers.getAndIncrement();
-                            });
-                }
-
-                areaStat.setMaleMembers(maleMembers.get());
-                areaStat.setFemaleMembers(femaleMembers.get());
-
-                areaStat.getModuleStats().forEach(moduleStat -> {
-                    statistics
-                            .stream()
-                            .filter(patientStatistics -> Objects.equals(patientStatistics.get_id().getAreaId(), areaStat.getId()) && Objects.equals(patientStatistics.get_id().getModuleId(), moduleStat.getId()))
-                            .findFirst()
-                            .ifPresent(patientStatistics -> {
-                                moduleStat.setPatients(patientStatistics.getTotal());
-                                moduleStat.setReceptedPatients(patientStatistics.getAccepted());
-                                moduleStat.setWaitingPatients(patientStatistics.getTotal() - patientStatistics.getAccepted());
-                            });
-                });
-            });
-
-            List<ObjectId> objectIds = activeTrips
-                    .stream()
-                    .filter(AreaStat::getIsOwner)
-                    .map(AreaStat::getId)
-                    .collect(Collectors.toList());
-
-            List<AreaPatientCount> totalPatientsByAreas = patientsInAreaRepository.getTotalPatientsByAreas(
-                    objectIds
-            );
-
-            activeTrips.forEach(areaStat -> {
-                if (objectIds.contains(areaStat.getId()))
-                    totalPatientsByAreas
-                            .stream()
-                            .filter(areaPatientCount -> areaPatientCount.get_id().equals(areaStat.getId()))
-                            .findFirst()
-                            .ifPresent(areaPatientCount -> {
-                                areaStat.setTotalPatients(
-                                        areaPatientCount.getTotalPatients()
-                                );
-                            });
-            });
-
-            activeTripsCartable = ActiveTripsCartable
-                    .builder()
-                    .activeTrips(activeTrips)
-                    .build();
-        }
-
-        return ResponseEntity.ok().body(activeTripsCartable);
+    public ResponseEntity<ActiveTripsCartable> activeTripsReport(ObjectId groupId) {
+        ActiveTripsCartable report = activeTripsReportService.forGroup(groupId);
+        return ResponseEntity.ok(report.getActiveTrips().isEmpty() ? null : report);
     }
 
     public ResponseEntity<GroupStatistics> allTripsForceReload(

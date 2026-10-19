@@ -7,10 +7,12 @@ import four.group.jahadi.Models.*;
 import four.group.jahadi.Models.Area.Area;
 import four.group.jahadi.Repository.*;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
+import four.group.jahadi.Repository.Area.impl.GroupMembersReport;
 import four.group.jahadi.Service.admin.ThresholdService;
 import four.group.jahadi.Utility.Utility;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -31,6 +33,17 @@ public class AdminDashboardService {
     private final ExternalReferralRepository externalReferralRepository;
     private final PatientRepository patientRepository;
     private final ThresholdService thresholdService;
+    private final AdminMembersReportRepository adminMembersReportRepository;
+
+    @Cacheable(value = "admin-members-report", key = "'all'")
+    public GroupMembersReport membersReport() {
+        return adminMembersReportRepository.membersReport(LocalDateTime.now());
+    }
+
+    @CachePut(value = "admin-members-report", key = "'all'")
+    public GroupMembersReport membersReportForceReload() {
+        return membersReport();
+    }
 
     public AdminDashboardData get() {
 
@@ -257,5 +270,35 @@ public class AdminDashboardService {
                         thresholdService.getThreshold(ReportType.FINANCIAL_EXTERNAL_SERVICES_PER_PROVINCE)
                 )
                 .build();
+    }
+
+    @CachePut(cacheNames = "areasPerProvince", key = "#from + '_' + #to")
+    public PerProvinceStatDto areasPerProvinceForceReload(String from, String to) {
+        return areasPerProvince(from, to);
+    }
+
+    @CachePut(cacheNames = "membersPerProvince", key = "#from + '_' + #to")
+    public PerProvinceStatDto membersPerProvinceForceReload(String from, String to) {
+        return membersPerProvince(from, to);
+    }
+
+    @CachePut(cacheNames = "patientsPerProvince", key = "#from + '_' + #to")
+    public PerProvinceStatDto patientsPerProvinceForceReload(String from, String to) {
+        return patientsPerProvince(from, to);
+    }
+
+    @CachePut(cacheNames = "drugsPerProvince", key = "#from + '_' + #to")
+    public PerProvinceStatDto drugsPerProvinceForceReload(String from, String to) {
+        return drugsPerProvince(from, to);
+    }
+
+    @CachePut(cacheNames = "externalServicesPerProvince", key = "#from + '_' + #to")
+    public PerProvinceStatDto externalServicesPerProvinceForceReload(String from, String to) {
+        return externalServicesPerProvince(from, to);
+    }
+
+    @CachePut(cacheNames = "finantialExternalServicesPerProvince", key = "#from + '_' + #to")
+    public FinantialPerProvinceStatDto finantialExternalServicesPerProvinceForceReload(String from, String to) {
+        return finantialExternalServicesPerProvince(from, to);
     }
 }
