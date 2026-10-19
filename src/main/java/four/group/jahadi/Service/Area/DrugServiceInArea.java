@@ -566,6 +566,62 @@ public class DrugServiceInArea {
         }
     }
 
+    public synchronized void adviceByPharmacy(
+            ObjectId userId, ObjectId patientId, ObjectId areaDrugId, AdviceDrugData data
+    ) {
+        lock(areaDrugId);
+        AreaDrugs areaDrug = areaDrugsRepository.findById(areaDrugId)
+                .orElseThrow(InvalidIdException::new);
+        Trip trip = tripRepository.findActiveByAreaIdAndPharmacyManager(
+                areaDrug.getAreaId(), userId, Utility.getCurrLocalDateTime()
+        ).orElseThrow(NotAccessException::new);
+        AreaUtils.findStartedArea(trip, areaDrug.getAreaId(), false);
+
+        if (!patientsInAreaRepository.existByAreaIdAndPatientId(areaDrug.getAreaId(), patientId))
+            throw new InvalidFieldsException("بیمار موردنظر در منطقه مدنظر یافت نشد");
+
+        locks.add(areaDrugId);
+        try {
+            int reminder = areaDrug.getReminder();
+            if (reminder < data.getAmount())
+                throw new InvalidFieldsException("تعداد داروهای باقی مانده کمتر از تعداد درخواستی شما می باشد. تعداد باقی مانده: " + reminder);
+
+            PatientDrug patientDrug = PatientDrug.builder()
+                    .areaId(areaDrug.getAreaId())
+                    .patientId(patientId)
+                    .drugId(areaDrug.getDrugId())
+                    .drugName(areaDrug.getDrugName())
+                    .doctorId(userId)
+                    .giverId(userId)
+                    .moduleName("داروخانه")
+                    .suggestCount(data.getAmount())
+                    .giveCount(data.getAmount())
+                    .giveAt(LocalDateTime.now())
+                    .dedicated(true)
+                    .amountOfUse(data.getAmountOfUse())
+                    .howToUse(data.getHowToUse())
+                    .useTime(data.getUseTime())
+                    .description(data.getDescription())
+                    .build();
+
+            areaDrug.setReminder(reminder - data.getAmount());
+            areaDrugsRepository.save(areaDrug);
+            try {
+                patientsDrugRepository.insert(patientDrug);
+            } catch (RuntimeException failure) {
+                areaDrug.setReminder(reminder);
+                try {
+                    areaDrugsRepository.save(areaDrug);
+                } catch (RuntimeException restoreFailure) {
+                    failure.addSuppressed(restoreFailure);
+                }
+                throw failure;
+            }
+        } finally {
+            locks.remove(areaDrugId);
+        }
+    }
+
     public void removeAdvice(ObjectId userId, ObjectId adviceId) {
         patientsDrugRepository.deleteUnDedicatedPatientDrugByIdAAndDoctorId(
                 adviceId, userId

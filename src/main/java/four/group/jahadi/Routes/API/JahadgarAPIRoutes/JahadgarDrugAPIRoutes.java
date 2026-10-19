@@ -129,6 +129,18 @@ public class JahadgarDrugAPIRoutes extends Router {
         );
     }
 
+    @PostMapping(value = "advice/{patientId}/{areaDrugId}")
+    @ResponseBody
+    @Operation(summary = "تجویز و تحویل دارو توسط مسئول داروخانه در منطقه")
+    public void adviceByPharmacy(
+            HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId patientId,
+            @PathVariable @ObjectIdConstraint ObjectId areaDrugId,
+            @RequestBody @Valid AdviceDrugData data
+    ) {
+        drugServiceInArea.adviceByPharmacy(getId(request), patientId, areaDrugId, data);
+    }
+
     @DeleteMapping(value = "removeAdvice/{adviceId}")
     @Operation(summary = "حذف تجویز انجام شده فقط توسط خود همان دکتری که تجویز را انجام داده است")
     public void removeAdvice(
