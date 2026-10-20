@@ -1,17 +1,20 @@
 package four.group.jahadi.Models;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import four.group.jahadi.Enums.Color;
 import four.group.jahadi.Models.Area.Area;
 import lombok.*;
 import org.springframework.data.annotation.Transient;
+import org.springframework.data.annotation.AccessType;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 import static four.group.jahadi.Utility.Utility.printNullableDate;
 import static four.group.jahadi.Utility.Utility.printNullableField;
@@ -26,7 +29,20 @@ import static four.group.jahadi.Utility.Utility.printNullableField;
 public class Group extends ModelWithUser {
 
     @Indexed(unique=true)
+    @AccessType(AccessType.Type.FIELD)
     private String name;
+
+    @JsonIgnore
+    @Field("deleted_name")
+    private String deletedName;
+
+    @JsonIgnore
+    @Field("remove_at")
+    private LocalDateTime removeAt;
+
+    public String getName() {
+        return removeAt != null && deletedName != null ? deletedName : name;
+    }
 
     @Builder.Default
     @JsonSerialize(using = ColorSerialization.class)

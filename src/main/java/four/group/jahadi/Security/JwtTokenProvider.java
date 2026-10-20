@@ -1,7 +1,6 @@
 package four.group.jahadi.Security;
 
 import four.group.jahadi.Enums.Access;
-import four.group.jahadi.Utility.PairValue;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -16,10 +15,9 @@ import org.springframework.stereotype.Component;
 import javax.servlet.http.HttpServletRequest;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
-import static four.group.jahadi.Security.JwtTokenFilter.blackListTokens;
-import static four.group.jahadi.Utility.StaticValues.TOKEN_EXPIRATION;
 import static four.group.jahadi.Utility.StaticValues.TOKEN_EXPIRATION_MSEC;
 
 
@@ -28,6 +26,9 @@ public class JwtTokenProvider {
 
     @Autowired
     private MyUserDetails myUserDetails;
+
+    @Autowired
+    private JwtTokenBlacklist blacklist;
 
     public String createToken(String username, List<Access> roles, ObjectId groupId, ObjectId id) {
         Claims claims = Jwts.claims().setSubject(username);
@@ -40,6 +41,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .setClaims(claims)
+                .setId(UUID.randomUUID().toString())
                 .setIssuedAt(now)
                 .setExpiration(validity)
                 .signWith(SignatureAlgorithm.HS256, myUserDetails.getSharedKeyBytes())
@@ -55,6 +57,11 @@ public class JwtTokenProvider {
         return Jwts.parser().setSigningKey(myUserDetails.getSharedKeyBytes()).parseClaimsJws(token).getBody().getSubject();
     }
 
+    public ObjectId getUserId(String token) {
+        return new ObjectId(Jwts.parser().setSigningKey(myUserDetails.getSharedKeyBytes())
+                .parseClaimsJws(token).getBody().get("id", String.class));
+    }
+
     public String resolveToken(HttpServletRequest req) {
         String bearerToken = req.getHeader("Authorization");
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
@@ -63,8 +70,10 @@ public class JwtTokenProvider {
         return null;
     }
 
-    public static void removeTokenFromCache(String token) {
-        blackListTokens.add(new PairValue(token, TOKEN_EXPIRATION + System.currentTimeMillis()));
+    public void removeTokenFromCache(String token) {
+        Claims claims = Jwts.parser().setSigningKey(myUserDetails.getSharedKeyBytes())
+                .parseClaimsJws(token).getBody();
+        blacklist.revokeToken(claims);
     }
 
 }

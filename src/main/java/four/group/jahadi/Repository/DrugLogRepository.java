@@ -53,7 +53,7 @@ public interface DrugLogRepository extends MongoRepository<DrugLog, ObjectId>, F
                   "'drugInfo.shelf_no': 1," +
                   "'amount': 1, 'desc': 1, 'createdAt': 1, " +
                   "'username': '$userInfo.name', " +
-                  "'group': '$groupInfo.name' " +
+                  "'group': {$ifNull: ['$groupInfo.deleted_name', '$groupInfo.name']} " +
                   "} }"
   })
   List<DrugLogJoinModel> findWithJoin(

@@ -3,6 +3,7 @@ package four.group.jahadi.Routes.API.AdminAPIRoutes;
 import four.group.jahadi.DTO.GroupData;
 import four.group.jahadi.Models.Group;
 import four.group.jahadi.Service.GroupService;
+import four.group.jahadi.Service.GroupDeletionService;
 import four.group.jahadi.Validator.ObjectIdConstraint;
 import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,10 +15,8 @@ import org.springframework.web.bind.annotation.*;
 import javax.validation.Valid;
 import javax.validation.constraints.Max;
 import javax.validation.constraints.Min;
-import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Size;
 import java.util.HashMap;
-import java.util.List;
 
 @RestController
 @RequestMapping(path = "/api/admin/group")
@@ -26,6 +25,15 @@ public class AdminGroupAPIRoutes {
 
     @Autowired
     GroupService groupService;
+
+    @Autowired
+    GroupDeletionService groupDeletionService;
+
+    @DeleteMapping("remove/{groupId}")
+    public ResponseEntity<Void> remove(@PathVariable ObjectId groupId) {
+        groupDeletionService.remove(groupId);
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping(value = "list")
     @ResponseBody

@@ -97,7 +97,7 @@ public class AdminTripsReportRepository {
                 Document.parse("{ $group: { _id: '$_id.group', tripCount: { $sum: 1 } } }"),
                 Document.parse("{ $lookup: { from: 'group', localField: '_id', foreignField: '_id', as: 'group' } }"),
                 Document.parse("{ $unwind: '$group' }"),
-                Document.parse("{ $project: { _id: 0, groupId: '$_id', groupName: '$group.name', tripCount: 1 } }"),
+                Document.parse("{ $project: { _id: 0, groupId: '$_id', groupName: { $ifNull: ['$group.deleted_name', '$group.name'] }, tripCount: 1 } }"),
                 Document.parse("{ $sort: { tripCount: -1, groupName: 1, groupId: 1 } }"))),
                 "trip", ProvinceGroupTrips.class).getMappedResults();
     }

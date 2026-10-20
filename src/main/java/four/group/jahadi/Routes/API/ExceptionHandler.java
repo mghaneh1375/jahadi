@@ -25,6 +25,11 @@ import static four.group.jahadi.Utility.Utility.printException;
 @ControllerAdvice
 public class ExceptionHandler extends ResponseEntityExceptionHandler {
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(value = ConflictException.class)
+    public ResponseEntity<Object> exception(ConflictException exception) {
+        return new ResponseEntity<>(new JSONObject().put("status", "nok").put("msg", exception.getMessage()).toString(), HttpStatus.CONFLICT);
+    }
+
     @Override
     protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex, HttpHeaders headers, HttpStatus status, WebRequest request) {
         List<MediaType> mediaTypes = ex.getSupportedMediaTypes();

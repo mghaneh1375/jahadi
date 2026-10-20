@@ -1,7 +1,6 @@
 package four.group.jahadi.Security;
 
 import four.group.jahadi.Exception.CustomException;
-import four.group.jahadi.Utility.PairValue;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.Authentication;
@@ -14,21 +13,18 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.ArrayList;
-
-import static four.group.jahadi.Utility.StaticValues.TOKEN_EXPIRATION;
 
 
-// We should use OncePerRequestFilter since we are doing a database call, there is no point in doing this more than once
+
+// Authenticate each request using signed claims and the in-memory revocation blacklist.
 @Component
 public class JwtTokenFilter extends OncePerRequestFilter {
-    public static final ArrayList<PairValue> blackListTokens = new ArrayList<>();
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
-    public static void removeTokenFromCache(String token) {
-        blackListTokens.add(new PairValue(token, TOKEN_EXPIRATION + System.currentTimeMillis()));
+    public void removeTokenFromCache(String token) {
+        jwtTokenProvider.removeTokenFromCache(token);
     }
 
     @Override
@@ -39,15 +35,6 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 
     public boolean isAuth(HttpServletRequest request) {
         String token = jwtTokenProvider.resolveToken(request);
-
-        if(token != null) {
-            for (PairValue blackListToken : blackListTokens) {
-                if (blackListToken.getKey().equals(token)) {
-                    SecurityContextHolder.clearContext();
-                    return false;
-                }
-            }
-        }
 
         try {
             if (token != null) {

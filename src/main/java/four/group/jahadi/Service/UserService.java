@@ -18,7 +18,6 @@ import four.group.jahadi.Repository.GroupRepository;
 import four.group.jahadi.Repository.TripRepository;
 import four.group.jahadi.Repository.UserRepository;
 import four.group.jahadi.Repository.impl.UserCustomRepositoryImpl;
-import four.group.jahadi.Security.JwtTokenFilter;
 import four.group.jahadi.Security.JwtTokenProvider;
 import four.group.jahadi.Utility.*;
 import lombok.Builder;
@@ -263,7 +262,6 @@ public class UserService extends AbstractService<User, SignUpData> {
         activationRepository.delete(activation);
 
         logout(token);
-        JwtTokenFilter.removeTokenFromCache(token.replace("Bearer ", ""));
         userRepository.save(user);
     }
 
@@ -289,7 +287,7 @@ public class UserService extends AbstractService<User, SignUpData> {
     }
 
     public void checkGroup(SignUpStep3Data dto) {
-        if (groupRepository.countByCode(dto.getGroupCode()) == 0)
+        if (groupRepository.findByCode(dto.getGroupCode()).isEmpty())
             throw new InvalidFieldsException("کد گروه نامعتبر است");
     }
 
@@ -600,9 +598,7 @@ public class UserService extends AbstractService<User, SignUpData> {
 
                     if (group.isEmpty()) {
                         int code = Utility.randIntForGroupCode();
-                        Optional<Group> tmp = groupRepository.findByCode(code);
-
-                        while (tmp.isPresent())
+                        while (groupRepository.countByCode(code) > 0)
                             code = Utility.randIntForGroupCode();
 
                         g = Group.builder()
@@ -745,14 +741,14 @@ public class UserService extends AbstractService<User, SignUpData> {
 //            }
 //        }
 
-        JwtTokenProvider.removeTokenFromCache(token.replace("Bearer ", ""));
+        jwtTokenProvider.removeTokenFromCache(token.replace("Bearer ", ""));
 
     }
 
     public User whoAmI(HttpServletRequest req) {
         try {
 
-            Optional<User> u = userRepository.findByNID(jwtTokenProvider.getUsername(jwtTokenProvider.resolveToken(req)));
+            Optional<User> u = userRepository.findById(jwtTokenProvider.getUserId(jwtTokenProvider.resolveToken(req)));
 
             if (u.isEmpty() || u.get().getRemoveAt() != null)
                 return null;
@@ -891,9 +887,7 @@ public class UserService extends AbstractService<User, SignUpData> {
         Group g;
         if (group.isEmpty()) {
             int code = Utility.randIntForGroupCode();
-            Optional<Group> tmp = groupRepository.findByCode(code);
-
-            while (tmp.isPresent())
+            while (groupRepository.countByCode(code) > 0)
                 code = Utility.randIntForGroupCode();
 
             g = Group.builder()

@@ -10,7 +10,6 @@ import four.group.jahadi.Exception.UnAuthException;
 import four.group.jahadi.Models.TokenInfo;
 import four.group.jahadi.Models.User;
 import four.group.jahadi.Routes.Router;
-import four.group.jahadi.Security.JwtTokenFilter;
 import four.group.jahadi.Service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -113,7 +112,6 @@ public class UserAPIRoutes extends Router {
         try {
             String token = request.getHeader("Authorization");
             userService.logout(token);
-            JwtTokenFilter.removeTokenFromCache(token.replace("Bearer ", ""));
         } catch (Exception x) {
             System.out.println(x.getMessage());
         }

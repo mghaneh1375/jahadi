@@ -289,6 +289,7 @@ public class TripService extends AbstractService<Trip, TripStepData> {
     @CacheEvict(value = "groupsWithActiveTrip", allEntries = true)
     public void resetGroupAccessesForTrip(ObjectId projectId, ObjectId tripId, List<TripStep1Data> data) {
         Trip trip = tripRepository.findTripByProjectIdAndId(projectId, tripId).orElseThrow(InvalidIdException::new);
+        validateAssignedGroups(data);
         List<GroupAccess> groupsWithAccess = new ArrayList<>();
         data.forEach(tripStepData -> groupsWithAccess.add(
                 GroupAccess.builder()
@@ -304,6 +305,7 @@ public class TripService extends AbstractService<Trip, TripStepData> {
     @CacheEvict(value = "groupsWithActiveTrip", allEntries = true)
     public void store(ObjectId projectId, List<TripStep1Data> data) {
         Project project = projectRepository.findById(projectId).orElseThrow(InvalidIdException::new);
+        validateAssignedGroups(data);
         Trip trip = Trip
                 .builder()
                 .projectId(project.getId())
@@ -320,6 +322,12 @@ public class TripService extends AbstractService<Trip, TripStepData> {
 
         trip.setGroupsWithAccess(groupsWithAccess);
         tripRepository.save(trip);
+    }
+
+    private void validateAssignedGroups(List<TripStep1Data> data) {
+        List<ObjectId> groupIds = data.stream().map(TripStep1Data::getOwner).distinct().collect(Collectors.toList());
+        if (groupRepository.countBy_idIn(groupIds) != groupIds.size())
+            throw new InvalidFieldsException("گروه انتخاب‌شده وجود ندارد یا حذف شده است");
     }
 
     @Override

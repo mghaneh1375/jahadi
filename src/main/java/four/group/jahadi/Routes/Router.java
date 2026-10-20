@@ -87,7 +87,7 @@ public class Router {
                 return TokenInfo
                         .builder()
                         .userId(new ObjectId(claims.get("id").toString()))
-                        .groupId(claims.containsKey("groupId")
+                        .groupId(claims.get("groupId") != null
                                 ? new ObjectId(claims.get("groupId").toString())
                                 : null
                         )
@@ -128,7 +128,7 @@ public class Router {
 
             if (u != null) {
                 if (!u.getStatus().equals(AccountStatus.ACTIVE)) {
-                    JwtTokenFilter.removeTokenFromCache(request.getHeader("Authorization").replace("Bearer ", ""));
+                    jwtTokenFilter.removeTokenFromCache(request.getHeader("Authorization").replace("Bearer ", ""));
                     throw new NotActivateAccountException("Account not activated");
                 }
                 return u;
@@ -148,7 +148,7 @@ public class Router {
 
             if (u != null) {
                 if (u.getStatus().equals(AccountStatus.BLOCKED)) {
-                    JwtTokenFilter.removeTokenFromCache(request.getHeader("Authorization").replace("Bearer ", ""));
+                    jwtTokenFilter.removeTokenFromCache(request.getHeader("Authorization").replace("Bearer ", ""));
                     throw new NotActivateAccountException("اکانت شما غیر فعال است");
                 }
 

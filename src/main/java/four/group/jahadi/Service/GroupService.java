@@ -74,7 +74,7 @@ public class GroupService extends AbstractService<Group, GroupData> {
     @Override
     public void update(ObjectId id, GroupData dto, Object... params) {
 
-        Group group = groupRepository.findById(id).orElseThrow(InvalidIdException::new);
+        Group group = groupRepository.findUndeletedById(id).orElseThrow(InvalidIdException::new);
 
         group.setOwner(dto.getOwner());
         group.setName(dto.getName());
@@ -110,7 +110,7 @@ public class GroupService extends AbstractService<Group, GroupData> {
         if (groupId == null)
             throw new NotAccessException();
 
-        Group group = groupRepository.findById(groupId).orElseThrow(InvalidIdException::new);
+        Group group = groupRepository.findUndeletedById(groupId).orElseThrow(InvalidIdException::new);
         group.setCode(code);
         groupRepository.save(group);
     }
@@ -132,7 +132,7 @@ public class GroupService extends AbstractService<Group, GroupData> {
         if (filename == null)
             throw new RuntimeException("خطای ناشناخته هنگام بارگداری فایل");
 
-        Group group = groupRepository.findById(id).orElseThrow(InvalidIdException::new);
+        Group group = groupRepository.findUndeletedById(id).orElseThrow(InvalidIdException::new);
 
         if (group.getPic() != null && !group.getPic().isEmpty())
             removeFile(appMode, group.getPic(), PICS_FOLDER);
@@ -144,14 +144,12 @@ public class GroupService extends AbstractService<Group, GroupData> {
     public void toggleActivityStatus(ObjectId userId) {
 
         User user = userRepository.findById(userId).orElseThrow(InvalidIdException::new);
-        if (user.getTotalMembers() == null)
+        if (user.getRemoveAt() != null || user.getTotalMembers() == null)
             throw new NotAccessException();
 
         if (user.getGroupId() == null) {
             int code = Utility.randIntForGroupCode();
-            Optional<Group> tmp = groupRepository.findByCode(code);
-
-            while (tmp.isPresent())
+            while (groupRepository.countByCode(code) > 0)
                 code = Utility.randIntForGroupCode();
 
             Group g = Group.builder()
@@ -179,7 +177,7 @@ public class GroupService extends AbstractService<Group, GroupData> {
             return;
         }
 
-        Group group = groupRepository.findById(user.getGroupId())
+        Group group = groupRepository.findUndeletedById(user.getGroupId())
                 .orElseThrow(InvalidIdException::new);
         group.setActive(!group.isActive());
         groupRepository.save(group);
@@ -187,8 +185,8 @@ public class GroupService extends AbstractService<Group, GroupData> {
 
     public void setNewOwner(ObjectId groupId, ObjectId userId) {
 
-        User newOwner = userRepository.findById(userId).orElseThrow(InvalidIdException::new);
-        Group group = groupRepository.findById(groupId).orElseThrow(InvalidIdException::new);
+        User newOwner = userRepository.findById(userId).filter(u -> u.getRemoveAt() == null).orElseThrow(InvalidIdException::new);
+        Group group = groupRepository.findUndeletedById(groupId).orElseThrow(InvalidIdException::new);
 
         Optional<User> oldOwner = userRepository.findById(group.getOwner());
         oldOwner.ifPresent(user -> {

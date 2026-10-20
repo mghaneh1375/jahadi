@@ -176,6 +176,20 @@ class AdminTripsReportRepositoryTest {
                 .stream().map(four.group.jahadi.Models.Trip::getId).collect(java.util.stream.Collectors.toList()));
     }
 
+    @Test
+    void historicalProvinceReportKeepsTheOriginalNameOfASoftDeletedGroup() {
+        ObjectId archived = new ObjectId();
+        template.getCollection("group").insertOne(new Document("_id", archived).append("name", "deleted-group-" + archived)
+                .append("deleted_name", "Historical group name").append("remove_at", stored("2026-10-19T00:00:00")));
+        template.getCollection("trip").insertOne(groupTrip(List.of(new Document("group_id", archived)),
+                datedArea("تهران", "2026-10-01T00:00:00", "2026-11-01T00:00:00")));
+        List<ProvinceGroupTrips> rows = repository.provinceGroupTrips("تهران", "1405-07-26", "1405-07-26");
+        assertEquals(1, rows.size());
+        assertEquals(archived, rows.get(0).getGroupId());
+        assertEquals("Historical group name", rows.get(0).getGroupName());
+        assertEquals(1L, rows.get(0).getTripCount());
+    }
+
     private Document groupTrip(List<Document> groups, Document... areas) {
         return new Document("_id", new ObjectId()).append("groups_with_access", groups)
                 .append("start_at", stored("2026-10-01T00:00:00")).append("end_at", stored("2026-11-01T00:00:00"))

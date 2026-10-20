@@ -1,6 +1,10 @@
 package four.group.jahadi.Security;
 
 import four.group.jahadi.Enums.Access;
+import four.group.jahadi.Service.GroupDeletionService;
+import four.group.jahadi.Service.GroupService;
+import four.group.jahadi.Service.UserService;
+import four.group.jahadi.Routes.API.AdminAPIRoutes.AdminGroupAPIRoutes;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,8 +23,11 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import javax.servlet.Filter;
 import java.util.List;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.Mockito.*;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -33,7 +40,7 @@ class SecurityAuthorizationTest {
     void setUp() {
         context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
-        context.register(Config.class, SecurityConfig.class, JwtTokenProvider.class, JwtTokenFilter.class);
+        context.register(Config.class, SecurityConfig.class, JwtTokenProvider.class, JwtTokenFilter.class, JwtTokenBlacklist.class);
         context.refresh();
         tokens = context.getBean(JwtTokenProvider.class);
         mvc = MockMvcBuilders.webAppContextSetup(context)
@@ -43,7 +50,6 @@ class SecurityAuthorizationTest {
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
-        JwtTokenFilter.blackListTokens.clear();
     }
 
     @AfterAll
@@ -83,22 +89,43 @@ class SecurityAuthorizationTest {
         mvc.perform(get("/api/admin/probe")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/probe").header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized());
-        JwtTokenFilter.removeTokenFromCache(valid);
+        tokens.removeTokenFromCache(valid);
         mvc.perform(get("/api/admin/probe").header("Authorization", "Bearer " + valid))
                 .andExpect(status().isUnauthorized());
     }
 
     private String token(Access role) {
-        return tokens.createToken("synthetic-user", List.of(role), new ObjectId(), new ObjectId());
+        ObjectId group = new ObjectId(), id = new ObjectId();
+        return tokens.createToken("synthetic-user", List.of(role), group, id);
+    }
+
+    @Test
+    void onlyAnAdministratorCanCallTheActualGroupDeletionRouteWithoutAConfirmationParameter() throws Exception {
+        ObjectId group = new ObjectId();
+        mvc.perform(delete("/api/admin/group/remove/" + group)).andExpect(status().isUnauthorized());
+        for (Access role : List.of(Access.GROUP, Access.JAHADI, Access.REPORTER)) {
+            mvc.perform(delete("/api/admin/group/remove/" + group).header("Authorization", "Bearer " + token(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(delete("/api/admin/group/remove/" + group).header("Authorization", "Bearer " + token(Access.ADMIN)))
+                .andExpect(status().isNoContent());
+        verify(context.getBean(GroupDeletionService.class)).remove(group);
     }
 
     @Configuration
     @EnableWebMvc
     static class Config {
-        @Bean MyUserDetails userDetails() {
-            return new MyUserDetails() {
+        @Bean org.modelmapper.ModelMapper modelMapper() { return new org.modelmapper.ModelMapper(); }
+        @Bean GroupService groupService() { return mock(GroupService.class); }
+        @Bean GroupDeletionService deletionService() { return mock(GroupDeletionService.class); }
+        @Bean UserService userService() { return mock(UserService.class); }
+        @Bean AdminGroupAPIRoutes adminGroups() { return new AdminGroupAPIRoutes(); }
+        @Bean MyUserDetails userDetails(JwtTokenBlacklist blacklist) {
+            MyUserDetails details = new MyUserDetails() {
                 @Override public String getSharedKeyBytes() { return JwtAuthenticationTest.KEY; }
             };
+            ReflectionTestUtils.setField(details, "blacklist", blacklist);
+            return details;
         }
         @Bean ProbeController probeController() { return new ProbeController(); }
     }
