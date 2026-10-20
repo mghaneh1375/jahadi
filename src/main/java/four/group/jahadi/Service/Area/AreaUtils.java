@@ -26,8 +26,9 @@ public class AreaUtils {
                 .filter(area -> area.getId().equals(areaId))
                 .findFirst().orElseThrow(RuntimeException::new);
 
-        if (foundArea.getDates() == null ||
+        if (foundArea.getDates() == null || foundArea.getDates().isEmpty() ||
                 foundArea.getDates().get(foundArea.getDates().size() - 1).getEnd() != null ||
+                foundArea.getDates().get(foundArea.getDates().size() - 1).getStart() == null ||
                 foundArea.getDates().get(foundArea.getDates().size() - 1).getStart().isAfter(LocalDateTime.now())
         )
             throw new InvalidFieldsException("اردو در وضعیت شروع فعالیت ها قرار ندارد");
@@ -56,17 +57,11 @@ public class AreaUtils {
         )
             return moduleInArea;
 
-        if(responsibleId != null && secretaryId != null &&
-                !moduleInArea.getMembers().contains(responsibleId) &&
-                !moduleInArea.getSecretaries().contains(secretaryId)
-        )
-            throw new NotAccessException();
-
-        boolean findInDoctors = responsibleId != null && moduleInArea.getMembers().contains(responsibleId);
-        if(responsibleId != null && !moduleInArea.getMembers().contains(responsibleId))
-            throw new NotAccessException();
-
-        if(!findInDoctors && secretaryId != null && !moduleInArea.getSecretaries().contains(secretaryId))
+        boolean findInDoctors = responsibleId != null && moduleInArea.getMembers() != null &&
+                moduleInArea.getMembers().contains(responsibleId);
+        boolean findInSecretaries = secretaryId != null && moduleInArea.getSecretaries() != null &&
+                moduleInArea.getSecretaries().contains(secretaryId);
+        if (!findInDoctors && !findInSecretaries)
             throw new NotAccessException();
 
         return moduleInArea;

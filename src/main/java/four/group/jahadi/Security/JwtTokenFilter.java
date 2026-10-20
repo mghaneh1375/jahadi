@@ -3,6 +3,7 @@ package four.group.jahadi.Security;
 import four.group.jahadi.Exception.CustomException;
 import four.group.jahadi.Utility.PairValue;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -41,8 +42,10 @@ public class JwtTokenFilter extends OncePerRequestFilter {
 
         if(token != null) {
             for (PairValue blackListToken : blackListTokens) {
-                if (blackListToken.getKey().equals(token))
+                if (blackListToken.getKey().equals(token)) {
+                    SecurityContextHolder.clearContext();
                     return false;
+                }
             }
         }
 
@@ -52,7 +55,7 @@ public class JwtTokenFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 return true;
             }
-        } catch (CustomException ex) {
+        } catch (CustomException | AuthenticationException ex) {
             SecurityContextHolder.clearContext();
             return false;
         }
