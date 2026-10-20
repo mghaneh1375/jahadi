@@ -292,7 +292,7 @@ public class ProjectService extends AbstractService<Project, ProjectData> {
                                 .dailyStartAt(trip.getDailyStartAt())
                                 .dailyEndAt(trip.getDailyEndAt())
                                 .areas(
-                                        trip.getAreas().stream().map(area -> {
+                                        Optional.ofNullable(trip.getAreas()).orElse(Collections.emptyList()).stream().filter(Objects::nonNull).map(area -> {
                                             return AreaDigest
                                                     .builder()
                                                     .id(area.getId())

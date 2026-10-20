@@ -29,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static four.group.jahadi.Service.UserService.PICS_FOLDER;
@@ -210,8 +211,12 @@ public class GroupService extends AbstractService<Group, GroupData> {
         List<ObjectId> areaIds = trips
                 .stream()
                 .map(Trip::getAreas)
+                .filter(Objects::nonNull)
                 .flatMap(List::stream)
+                .filter(Objects::nonNull)
                 .map(Area::getId)
+                .filter(Objects::nonNull)
+                .distinct()
                 .collect(Collectors.toList());
 
         List<ExternalReferralService> externalServices =
@@ -223,7 +228,9 @@ public class GroupService extends AbstractService<Group, GroupData> {
         statisticData.put("totalCosts",
                 externalServices
                         .stream()
-                        .mapToLong(ExternalReferralService::getTotalCost)
+                        .map(ExternalReferralService::getTotalCost)
+                        .filter(Objects::nonNull)
+                        .mapToLong(Long::longValue)
                         .sum()
         );
         statisticData.put("totalRefs", externalServices.size());

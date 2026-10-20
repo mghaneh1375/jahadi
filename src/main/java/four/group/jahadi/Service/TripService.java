@@ -151,80 +151,36 @@ public class TripService extends AbstractService<Trip, TripStepData> {
     }
 
     public ResponseEntity<List<DashboardActiveArea>> inProgressTripsForGroupAccess(ObjectId groupId) {
-//        List<Trip> trips;
-//        try {
-//            trips = tripRepository.findActivesOrNotStartedProjectsByGroupId(
-//                    Utility.getCurrLocalDateTime(), groupId
-//            );
-//        } catch (Exception x) {
-//            x.printStackTrace();
-//            return null;
-//        }
-//
-//        List<User> users = userRepository.findByIdsIn(
-//                trips.stream().map(Trip::getAreas)
-//                        .map(areas -> areas.stream().map(Area::getOwnerId).collect(Collectors.toList()))
-//                        .flatMap(List::stream).distinct().collect(Collectors.toList())
-//        );
-//
-//        trips.forEach(trip -> trip.getAreas().forEach(area -> users.stream()
-//                .filter(user -> user.getId().equals(area.getOwnerId()))
-//                .findFirst().ifPresent(area::setOwner)));
-//
-//        return new ResponseEntity<>(trips, HttpStatus.OK);
-
         List<Trip> trips = tripRepository.findActivesOrNotStartedProjectsByGroupId(Utility.getCurrLocalDateTime(), groupId);
-        List<Group> groups = groupRepository.findDigestByIdsIn(
-                trips.stream().map(Trip::getGroupsWithAccess)
-                        .map(groupAccesses -> groupAccesses.stream().map(GroupAccess::getGroupId).collect(Collectors.toList()))
-                        .flatMap(List::stream).distinct().collect(Collectors.toList())
-        );
+        List<ObjectId> groupIds = trips.stream()
+                .flatMap(trip -> Optional.ofNullable(trip.getGroupsWithAccess()).orElse(Collections.emptyList()).stream())
+                .filter(Objects::nonNull).map(GroupAccess::getGroupId).filter(Objects::nonNull).distinct()
+                .collect(Collectors.toList());
+        Map<ObjectId, Group> groups = groupRepository.findDigestByIdsIn(groupIds).stream()
+                .collect(Collectors.toMap(Group::getId, group -> group));
+        List<ObjectId> ownerIds = trips.stream()
+                .flatMap(trip -> Optional.ofNullable(trip.getAreas()).orElse(Collections.emptyList()).stream())
+                .filter(Objects::nonNull).map(Area::getOwnerId).filter(Objects::nonNull).distinct()
+                .collect(Collectors.toList());
+        Map<ObjectId, User> owners = userRepository.findDigestByIdsIn(ownerIds).stream()
+                .collect(Collectors.toMap(User::getId, user -> user));
 
-        trips.forEach(trip -> trip.getGroupsWithAccess().forEach(groupAccess -> groups.stream()
-                .filter(user -> user.getId().equals(groupAccess.getGroupId()))
-                .findFirst().ifPresent(groupAccess::setGroup)));
-
-        List<User> areaOwners = userRepository.findDigestByIdsIn(
-                trips.stream().map(Trip::getAreas)
-                        .map(areas -> areas.stream().map(Area::getOwnerId).collect(Collectors.toList()))
-                        .flatMap(List::stream).distinct().collect(Collectors.toList())
-        );
-        trips.forEach(trip -> trip.getAreas().forEach(area -> areaOwners.stream()
-                .filter(user -> user.getId().equals(area.getOwnerId()))
-                .findFirst().ifPresent(area::setOwner)));
-
-        List<DashboardActiveArea> dashboardActiveAreas = new ArrayList<>();
-        trips.forEach(trip -> {
-            dashboardActiveAreas.addAll(
-                    trip.getAreas().stream().map(area -> DashboardActiveArea
-                            .builder()
-                            .groups(
-                                    trip.getGroupsWithAccess()
-                                            .stream()
-                                            .map(GroupAccess::getGroup)
-                                            .map(group ->
-                                                    ProfileDigest
-                                                            .builder()
-                                                            .pic(group.getPic())
-                                                            .name(group.getName())
-                                                            .id(group.getId())
-                                                            .build()
-                                            ).collect(Collectors.toList())
-                            )
-                            .name(area.getName())
-                            .city(area.getCity())
-                            .areaOwner(
-                                    ProfileDigest
-                                            .builder()
-                                            .id(area.getOwnerId())
-                                            .name(area.getOwner().getName())
-                                            .build()
-                            )
-                            .build()).collect(Collectors.toList())
-            );
-        });
-
-        return new ResponseEntity<>(dashboardActiveAreas, HttpStatus.OK);
+        List<DashboardActiveArea> result = new ArrayList<>();
+        for (Trip trip : trips) {
+            List<ProfileDigest> groupDigests = Optional.ofNullable(trip.getGroupsWithAccess())
+                    .orElse(Collections.emptyList()).stream().filter(Objects::nonNull)
+                    .map(access -> groups.get(access.getGroupId())).filter(Objects::nonNull)
+                    .map(group -> ProfileDigest.builder().id(group.getId()).name(group.getName()).pic(group.getPic()).build())
+                    .collect(Collectors.toList());
+            for (Area area : Optional.ofNullable(trip.getAreas()).orElse(Collections.emptyList())) {
+                if (area == null) continue;
+                User owner = owners.get(area.getOwnerId());
+                result.add(DashboardActiveArea.builder().groups(groupDigests).name(area.getName()).city(area.getCity())
+                        .areaOwner(ProfileDigest.builder().id(area.getOwnerId()).name(owner == null ? null : owner.getName()).build())
+                        .build());
+            }
+        }
+        return ResponseEntity.ok(result);
     }
 
     @Override

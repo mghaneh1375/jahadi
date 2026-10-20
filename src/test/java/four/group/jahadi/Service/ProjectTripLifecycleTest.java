@@ -52,6 +52,18 @@ class ProjectTripLifecycleTest {
     }
 
     @Test
+    void projectsNeedingActionIncludeTripsWhoseAreasHaveNotBeenConfigured() {
+        when(projects.findActivesByOwner(eq(List.of(groupId)), any())).thenReturn(List.of(project));
+        when(trips.findNeedActionByGroupId(any(), eq(groupId), eq(projectId))).thenReturn(List.of(trip));
+
+        List<Project> result = projectService.myProjectsNeedAction(groupId);
+
+        assertEquals(1, result.size());
+        assertEquals(tripId, result.get(0).getTripDigests().get(0).getId());
+        assertTrue(result.get(0).getTripDigests().get(0).getAreas().isEmpty());
+    }
+
+    @Test
     void projectCreationDeduplicatesGroupOwnershipAndKeepsEachTripsReadWriteAccess() {
         ProjectData data = new ProjectData("Synthetic project", Color.WHITE, 1767225600000L, 1798761600000L,
                 List.of(List.of(new TripStep1Data(true, groupId), new TripStep1Data(false, otherGroup)),
