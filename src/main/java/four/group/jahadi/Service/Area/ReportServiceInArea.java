@@ -493,7 +493,7 @@ public class ReportServiceInArea {
 
             row1.createCell(index++).setCellValue(patient.getName());
             row1.createCell(index++).setCellValue(patient.getFatherName());
-            row1.createCell(index++).setCellValue(Utility.convertUTCDateToJalali(patient.getBirthDate()));
+            row1.createCell(index++).setCellValue(Utility.convertUTCDateToJalaliDate(patient.getBirthDate()));
             row1.createCell(index++).setCellValue(Period.between(patient.getBirthDate().toLocalDate(), curr).getYears());
             row1.createCell(index++).setCellValue(patient.getSex().getFaTranslate());
             row1.createCell(index++).setCellValue(patient.getPhone());

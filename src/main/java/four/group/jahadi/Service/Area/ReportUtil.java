@@ -43,7 +43,7 @@ public class ReportUtil {
         r.createCell(1).setCellValue(wantedPatient.getPhone());
         r.createCell(2).setCellValue(wantedPatient.getIdentifier());
         r.createCell(3).setCellValue(wantedPatient.getPatientNo());
-        r.createCell(4).setCellValue(wantedPatient.getBirthDate() == null ? "" : Utility.convertUTCDateToJalali(wantedPatient.getBirthDate()));
+        r.createCell(4).setCellValue(wantedPatient.getBirthDate() == null ? "" : Utility.convertUTCDateToJalaliDate(wantedPatient.getBirthDate()));
         r.createCell(5).setCellValue(wantedPatient.getInsurance().getFaTranslate());
         r.createCell(6).setCellValue(wantedPatient.getAgeType().getFaTranslate());
         r.createCell(7).setCellValue(wantedPatient.getSex().getFaTranslate());
