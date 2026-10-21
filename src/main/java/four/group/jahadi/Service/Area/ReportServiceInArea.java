@@ -622,15 +622,18 @@ public class ReportServiceInArea {
         patientsInArea.forEach(patientJoinArea -> {
             if(patientJoinArea.getReferrals() == null) return;
             patientJoinArea.getReferrals().forEach(patientReferral -> {
-                if (patientReferral.getForms() == null)
-                    return;
-                patientReferral
-                        .getForms()
-                        .forEach(patientForm -> doctorIds.add(patientForm.getDoctorId()));
+                if (patientReferral.getForms() != null)
+                    patientReferral.getForms()
+                            .forEach(patientForm -> doctorIds.add(patientForm.getDoctorId()));
+                if (wantedModuleId == null && patientReferral.getExperiments() != null)
+                    patientReferral.getExperiments().stream().filter(Objects::nonNull)
+                            .forEach(experiment -> doctorIds.add(experiment.getDoctorId()));
             });
         });
 
-        List<User> doctors = userRepository.findJustNameByIdsIn(new ArrayList<>(doctorIds));
+        doctorIds.remove(null);
+        List<User> doctors = doctorIds.isEmpty() ? Collections.emptyList()
+                : userRepository.findJustNameByIdsIn(new ArrayList<>(doctorIds));
 
         for (int z = 0; z < area.getModules().size(); z++) {
             ModuleInArea areaModule = area.getModules().get(z);
@@ -653,16 +656,80 @@ public class ReportServiceInArea {
                                     .filter(patientJoinArea -> patientJoinArea.getReferrals() != null &&
                                             patientJoinArea.getReferrals()
                                                     .stream()
-                                                    .anyMatch(patientReferral -> patientReferral.getModuleId().equals(module.getId())))
+                                                    .anyMatch(patientReferral -> Objects.equals(patientReferral.getModuleId(), module.getId())))
                                     .collect(Collectors.toList()),
                             doctors
                     );
             });
         }
 
+        if (wantedModuleId == null)
+            addLaboratoryReport(workbook, patientsInArea, area.getModules(), doctors);
+
         System.out.println((System.currentTimeMillis() - start) / 1000);
         System.out.println("############## END ###########");
         prepareHttpServletResponse(response, workbook, "moduleReport");
+    }
+
+    private void addLaboratoryReport(
+            Workbook workbook, List<PatientJoinArea> patients,
+            List<ModuleInArea> areaModules, List<User> doctors
+    ) {
+        String baseName = "درخواست‌های آزمایشگاه";
+        String sheetName = baseName;
+        int suffix = 2;
+        while (workbook.getSheet(sheetName) != null)
+            sheetName = baseName + " (" + suffix++ + ")";
+        Sheet sheet = workbook.createSheet(sheetName);
+        sheet.setRightToLeft(true);
+        List<String> headers = List.of(
+                "نام بیمار", "کدملی/اتباع بیمار", "شماره پرونده", "شماره همراه",
+                "نام آزمایش", "بخش درخواست‌کننده", "پزشک درخواست‌کننده", "زمان درخواست", "علت درخواست"
+        );
+        excelService.writeExcelHeader(sheet, headers);
+        sheet.removeRow(sheet.getRow(1));
+        for (int i = 0; i < headers.size(); i++)
+            sheet.setColumnWidth(i, (i == headers.size() - 1 ? 50 : 25) * 256);
+
+        Map<ObjectId, String> doctorNames = new HashMap<>();
+        doctors.forEach(doctor -> doctorNames.put(doctor.getId(), doctor.getName()));
+        Map<ObjectId, String> moduleNames = new HashMap<>();
+        areaModules.forEach(module -> moduleNames.put(module.getModuleId(), module.getModuleName()));
+        Set<ObjectId> missingModuleIds = new HashSet<>();
+        for (PatientJoinArea patient : patients) {
+            if (patient.getReferrals() == null) continue;
+            for (PatientReferral referral : patient.getReferrals()) {
+                if (referral.getExperiments() != null && !referral.getExperiments().isEmpty()
+                        && referral.getModuleId() != null && moduleNames.get(referral.getModuleId()) == null)
+                    missingModuleIds.add(referral.getModuleId());
+            }
+        }
+        if (!missingModuleIds.isEmpty())
+            moduleRepository.findByIds(new ArrayList<>(missingModuleIds))
+                    .forEach(module -> moduleNames.put(module.getId(), module.getName()));
+
+        int rowIndex = 1;
+        for (PatientJoinArea registration : patients) {
+            if (registration.getReferrals() == null) continue;
+            Patient patient = registration.getPatientInfo();
+            for (PatientReferral referral : registration.getReferrals()) {
+                if (referral.getExperiments() == null) continue;
+                for (PatientExperiment experiment : referral.getExperiments()) {
+                    if (experiment == null) continue;
+                    Row row = sheet.createRow(rowIndex++);
+                    String[] values = {
+                            patient.getName(), patient.getIdentifier(), patient.getPatientNo(), patient.getPhone(),
+                            experiment.getExperiment() == null ? null : experiment.getExperiment().getFaTranslate(),
+                            moduleNames.get(referral.getModuleId()), doctorNames.get(experiment.getDoctorId()),
+                            experiment.getCreatedAt() == null ? null
+                                    : Utility.convertUTCDateToJalali(experiment.getCreatedAt()),
+                            experiment.getDescription()
+                    };
+                    for (int i = 0; i < values.length; i++)
+                        row.createCell(i).setCellValue(values[i] == null ? "" : values[i]);
+                }
+            }
+        }
     }
 
     private final static List<String> patientDrugsReportHeaders =

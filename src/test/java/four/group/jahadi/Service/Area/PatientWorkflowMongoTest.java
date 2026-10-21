@@ -5,8 +5,10 @@ import com.mongodb.client.MongoClients;
 import four.group.jahadi.Config.MongoConfig;
 import four.group.jahadi.DTO.ModuleForms.PatientFormData;
 import four.group.jahadi.Enums.AgeType;
+import four.group.jahadi.Enums.Experiment;
 import four.group.jahadi.Enums.Module.AnswerType;
 import four.group.jahadi.Enums.Module.QuestionType;
+import four.group.jahadi.Enums.Sex;
 import four.group.jahadi.Exception.InvalidFieldsException;
 import four.group.jahadi.Exception.NotAccessException;
 import four.group.jahadi.Models.Area.*;
@@ -15,11 +17,19 @@ import four.group.jahadi.Models.Patient;
 import four.group.jahadi.Models.Question.SimpleQuestion;
 import four.group.jahadi.Models.SubModule;
 import four.group.jahadi.Models.Trip;
+import four.group.jahadi.Models.User;
+import four.group.jahadi.Repository.Area.PatientsDrugRepository;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
 import four.group.jahadi.Repository.FilterableRepository;
 import four.group.jahadi.Repository.ModuleRepository;
 import four.group.jahadi.Repository.PatientRepository;
 import four.group.jahadi.Repository.TripRepository;
+import four.group.jahadi.Repository.UserRepository;
+import four.group.jahadi.Service.ExcelService;
+import four.group.jahadi.Service.GroupReportService;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.*;
@@ -29,7 +39,10 @@ import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayInputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -191,6 +204,57 @@ class PatientWorkflowMongoTest {
         assertThrows(InvalidFieldsException.class, () -> submit(doctor));
         assertFalse(registration(areaId).getReferrals().get(0).isRecepted());
         assertNull(registration(areaId).getReferrals().get(0).getForms());
+    }
+
+    @Test
+    void laboratoryWorkbookUsesPersistedRequestMetadataAndExcludesAnotherAreasRequests() throws Exception {
+        LocalDateTime requestedAt = LocalDateTime.of(2026, 3, 21, 10, 30);
+        Patient patient = template.findById(patientId, Patient.class);
+        patient.setBirthDate(LocalDateTime.of(2000, 1, 1, 0, 0));
+        patient.setSex(Sex.FEMALE);
+        template.save(patient);
+        area.getModules().get(0).setModuleName("Synthetic module");
+        trips.save(trip);
+        Module module = template.findById(moduleId, Module.class);
+        module.setSubModules(List.of());
+        template.save(module);
+        User user = new User();
+        user.setId(doctor);
+        user.setName("Synthetic doctor");
+        template.save(user);
+
+        for (ObjectId selectedAreaId : List.of(areaId, otherAreaId)) {
+            PatientsInArea record = registration(selectedAreaId);
+            ReflectionTestUtils.setField(record, "createdAt", requestedAt.minusDays(1));
+            PatientExperiment request = PatientExperiment.builder().doctorId(doctor).experiment(Experiment.CBC)
+                    .description(selectedAreaId.equals(areaId) ? "SELECTED_AREA_REQUEST" : "OTHER_AREA_REQUEST").build();
+            ReflectionTestUtils.setField(request, "createdAt", requestedAt);
+            record.getReferrals().get(0).setExperiments(List.of(request));
+            registrations.save(record);
+        }
+
+        MongoRepositoryFactory repositories = new MongoRepositoryFactory(template);
+        ReportServiceInArea reports = new ReportServiceInArea(trips,
+                repositories.getRepository(ModuleRepository.class, mock(FilterableRepository.class)),
+                repositories.getRepository(UserRepository.class, mock(FilterableRepository.class)),
+                registrations, mock(PatientsDrugRepository.class), new ExcelService(),
+                repositories.getRepository(PatientRepository.class, mock(FilterableRepository.class)),
+                mock(GroupReportService.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        reports.getAreaReport(null, false, null, areaId, null, response);
+        assertEquals(200, response.getStatus());
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            Sheet sheet = workbook.getSheet("درخواست‌های آزمایشگاه");
+            assertNotNull(sheet);
+            assertEquals(2, sheet.getPhysicalNumberOfRows());
+            assertEquals("CBC", sheet.getRow(1).getCell(4).getStringCellValue());
+            assertEquals("Synthetic module", sheet.getRow(1).getCell(5).getStringCellValue());
+            assertEquals("Synthetic doctor", sheet.getRow(1).getCell(6).getStringCellValue());
+            assertEquals("1405/1/1 - 10:30", sheet.getRow(1).getCell(7).getStringCellValue());
+            assertEquals("SELECTED_AREA_REQUEST", sheet.getRow(1).getCell(8).getStringCellValue());
+        }
+        assertEquals("OTHER_AREA_REQUEST", registration(otherAreaId).getReferrals().get(0)
+                .getExperiments().get(0).getDescription());
     }
 
     private void submit(ObjectId user) {

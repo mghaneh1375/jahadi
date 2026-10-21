@@ -1,6 +1,6 @@
 # Jahadi / Asar project knowledge
 
-Last reviewed: 2026-10-20. These notes come from the user's domain description, a static review of both repositories, and the targeted implementation checks dated below. They are an orientation guide, not a complete runtime or security audit. Recheck affected code before making changes and update these notes when durable facts change.
+Last reviewed: 2026-10-21. These notes come from the user's domain description, a static review of both repositories, and the targeted implementation checks dated below. They are an orientation guide, not a complete runtime or security audit. Recheck affected code before making changes and update these notes when durable facts change.
 
 ## Repositories and stack
 
@@ -110,6 +110,15 @@ Excel reports use Apache POI and the existing export services. Patient PDFs use 
 
 The backend root contains `generate_pdf.php`, `composer.json`, fonts, and an installed `vendor/` directory. Composer declares `mpdf/mpdf` `^8.3`. PDF settings include `app.pdf.service.dir`, `php-bin`, and `timeout-seconds`. The PHP service directory needs the script, dependencies, fonts, and a writable temporary directory. A Java build alone does not validate the PDF runtime.
 
+
+## Area Excel laboratory requests (2026-10-21)
+
+- User intent: the full area workbook includes a separate aggregated laboratory sheet, with one row per saved test request across every source module. Individual module exports retain their existing sheets.
+- `ReportServiceInArea.getAreaReport` appends `درخواست‌های آزمایشگاه` only for the full-area export (`wantedModuleId == null`), after the existing sheets. Numeric suffixes avoid collisions with dynamic module sheet names. The sheet has Persian headers and right-to-left layout; an area without requests still gets the header row.
+- Rows come directly from the selected area's `PatientReferral.experiments`, independently of form completion, reception status, or the source module's current assignment/capability. Repeated requests and requests on historical referrals remain separate. Columns contain patient name, national/foreign identifier, file number, phone, test translation, source module, requesting doctor, Jalali request date/time, and reason. Missing optional values or unresolved names are blank; no laboratory results or deleted-request history are inferred.
+- Doctor IDs from forms and laboratory requests share one batched name lookup. Source module names use the area's stored assignments, with a batched digest lookup for historical module IDs no longer assigned to that area. Area authorization and the existing frontend download endpoint remain unchanged; no migration or frontend change is required.
+- Regression coverage is in `Service/Area/AreaLaboratoryReportTest` and the laboratory export case in `Service/Area/PatientWorkflowMongoTest` under `src/test/java/four/group/jahadi/`. The latter persists synthetic requests for the same patient in two areas and verifies the generated workbook includes only the selected area's request with correctly mapped doctor/date metadata.
+- Validation: all **319 backend tests passed**, with zero failures, errors, or skips, using Java 11 and `python3 scripts/test-backend.py` against disposable localhost MongoDB. This includes ten workbook regression checks and the new persisted area-isolation check. No live patient data, frontend build, or deployment was used.
 
 ## Patient PDF report coverage (2026-10-12)
 
