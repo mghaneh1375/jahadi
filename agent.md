@@ -1,6 +1,6 @@
 # Jahadi / Asar project knowledge
 
-Last reviewed: 2026-10-21. These notes come from the user's domain description, a static review of both repositories, and the targeted implementation checks dated below. They are an orientation guide, not a complete runtime or security audit. Recheck affected code before making changes and update these notes when durable facts change.
+Last reviewed: 2026-10-22. These notes come from the user's domain description, a static review of both repositories, and the targeted implementation checks dated below. They are an orientation guide, not a complete runtime or security audit. Recheck affected code before making changes and update these notes when durable facts change.
 
 ## Repositories and stack
 
@@ -110,6 +110,16 @@ Excel reports use Apache POI and the existing export services. Patient PDFs use 
 
 The backend root contains `generate_pdf.php`, `composer.json`, fonts, and an installed `vendor/` directory. Composer declares `mpdf/mpdf` `^8.3`. PDF settings include `app.pdf.service.dir`, `php-bin`, and `timeout-seconds`. The PHP service directory needs the script, dependencies, fonts, and a writable temporary directory. A Java build alone does not validate the PDF runtime.
 
+
+## MultiAnswer Excel exports (2026-10-22)
+
+- User intent: export `MULTI_ANSWER` fields as multiple numbered lines in each cell, retaining the existing patient/referral rows. Both physiotherapy submodules (`اقدامات` and `جلسات درمان`) use this question type, with simple child fields for actions, session counts/dates, status, and notes.
+- `ExcelService` allocates a column per child in definition order, including repeated sections inside a group. Nonempty section titles prefix the child headings; repeated sections do not add another header row. Both header passes advance over every child so later questions and tables remain aligned.
+- Both shared answer writers in `ReportUtil` collect all stored occurrences of each child question ID and format them as `1) value\n2) value`. Preserve duplicate values, numeric zero, and embedded newlines. Option keys use their configured display labels, with the stored value retained when no label is available. Missing forms/answers leave the repeated fields blank.
+- One wrapped, top-aligned style is shared across each module sheet's repeated cells. Row height grows for estimated wrapped lines, never reduces an existing height, and caps at 409 points while retaining the full cell text. Full-area, individual-module, and patient Excel exports share this behavior; API payloads, frontend forms, persistence, and PDFs are unchanged.
+- Stored `PatientForm.answers` are flat repeated child answers, not answers attached to the parent question. They have no repeated-row identifier, and blank inputs are omitted by saving. The existing readback API reconstructs rows by each child's occurrence count; Excel likewise preserves each field's occurrence order independently and does not infer missing row associations. No migration or backfill is needed for existing answers.
+- Regression coverage lives in `Service/Area/MultiAnswerExcelReportTest` and the persisted MultiAnswer case in `Service/Area/PatientWorkflowMongoTest` under `src/test/java/four/group/jahadi/`. Fixtures are synthetic and cover both physiotherapy sections, all three exports, duplicates/zero/missing values, choices, titled/grouped sections, adjacent tables, row styling/heights, and pharmacy/laboratory columns.
+- Validation: all **333 backend tests passed**, with zero failures, errors, or skips, using Java 11 and `python3 scripts/test-backend.py` against disposable localhost MongoDB. This includes 13 MultiAnswer workbook cases and a real form-submission/persistence/export check. No live patient records, frontend build, or deployment were used.
 
 ## Area Excel laboratory requests (2026-10-21)
 

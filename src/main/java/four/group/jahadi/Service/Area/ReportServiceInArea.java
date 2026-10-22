@@ -198,6 +198,7 @@ public class ReportServiceInArea {
             }
         }
 
+        CellStyle multiAnswerStyle = ReportUtil.createMultiAnswerCellStyle(wb);
         subModuleIds.forEach(subModuleId -> {
             for (ObjectId referId : patientForms.keySet()) {
                 ReportUtil.addPatientRowForSpecificSubModule(
@@ -212,7 +213,8 @@ public class ReportServiceInArea {
                         referId,
                         subModuleId,
                         subModulesQuestions.get(subModuleId),
-                        questionsColIdx.get(subModuleId)
+                        questionsColIdx.get(subModuleId),
+                        multiAnswerStyle
                 );
             }
         });
@@ -403,6 +405,7 @@ public class ReportServiceInArea {
         HashMap<ObjectId, Row> patientsRow = new HashMap<>();
         HashMap<ObjectId, ObjectId> pp = new HashMap<>();
 
+        CellStyle multiAnswerStyle = ReportUtil.createMultiAnswerCellStyle(wb);
         subModuleIds.forEach(subModuleId -> {
             ReportUtil.addPatientRowForSpecificSubModule(
                     startIndicesHistory.get(subModuleId),
@@ -415,7 +418,8 @@ public class ReportServiceInArea {
                     subModuleId,
                     subModulesQuestions.get(subModuleId),
                     questionsColIdx.get(subModuleId),
-                    pp
+                    pp,
+                    multiAnswerStyle
             );
         });
 

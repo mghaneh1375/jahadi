@@ -6,6 +6,7 @@ import four.group.jahadi.Config.MongoConfig;
 import four.group.jahadi.DTO.ModuleForms.PatientFormData;
 import four.group.jahadi.Enums.AgeType;
 import four.group.jahadi.Enums.Experiment;
+import four.group.jahadi.Enums.Insurance;
 import four.group.jahadi.Enums.Module.AnswerType;
 import four.group.jahadi.Enums.Module.QuestionType;
 import four.group.jahadi.Enums.Sex;
@@ -15,6 +16,7 @@ import four.group.jahadi.Models.Area.*;
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Models.Patient;
 import four.group.jahadi.Models.Question.SimpleQuestion;
+import four.group.jahadi.Models.Question.MultiAnswerQuestion;
 import four.group.jahadi.Models.SubModule;
 import four.group.jahadi.Models.Trip;
 import four.group.jahadi.Models.User;
@@ -27,6 +29,7 @@ import four.group.jahadi.Repository.TripRepository;
 import four.group.jahadi.Repository.UserRepository;
 import four.group.jahadi.Service.ExcelService;
 import four.group.jahadi.Service.GroupReportService;
+import four.group.jahadi.Utility.PairValue;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -255,6 +258,63 @@ class PatientWorkflowMongoTest {
         }
         assertEquals("OTHER_AREA_REQUEST", registration(otherAreaId).getReferrals().get(0)
                 .getExperiments().get(0).getDescription());
+    }
+
+    @Test
+    void exportsAllPersistedMultiAnswerOccurrencesWithTranslatedOptions() throws Exception {
+        ObjectId statusId = new ObjectId();
+        SimpleQuestion action = SimpleQuestion.builder().id(questionId).questionType(QuestionType.SIMPLE)
+                .question("نام اقدام").answerType(AnswerType.TEXT).required(true).build();
+        SimpleQuestion status = SimpleQuestion.builder().id(statusId).questionType(QuestionType.SIMPLE)
+                .question("وضعیت").answerType(AnswerType.TICK)
+                .options(List.of(new PairValue("DONE", "انجام شده"), new PairValue("NOT_DONE", "انجام نشده"))).build();
+        Module module = template.findById(moduleId, Module.class);
+        module.getSubModules().get(0).setName("اقدامات");
+        module.getSubModules().get(0).setQuestions(List.of(MultiAnswerQuestion.builder().id(new ObjectId())
+                .questionType(QuestionType.MULTI_ANSWER).sectionTitle("").questions(List.of(action, status)).build()));
+        template.save(module);
+        area.getModules().get(0).setModuleName(module.getName());
+        trips.save(trip);
+        Patient patient = template.findById(patientId, Patient.class);
+        patient.setBirthDate(LocalDateTime.of(2000, 1, 1, 0, 0));
+        patient.setSex(Sex.FEMALE);
+        patient.setInsurance(Insurance.NONE);
+        template.save(patient);
+        PatientsInArea record = registration(areaId);
+        ReflectionTestUtils.setField(record, "createdAt", LocalDateTime.of(2026, 3, 21, 10, 30));
+        registrations.save(record);
+        User user = new User();
+        user.setId(doctor);
+        user.setName("Synthetic doctor");
+        template.save(user);
+
+        service.setPatientForm(doctor, areaId, moduleId, subModuleId, patientId, List.of(
+                new PatientFormData(questionId, "First action", null, null, null, null, null, null),
+                new PatientFormData(statusId, "DONE", null, null, null, null, null, null),
+                new PatientFormData(questionId, "Second action", null, null, null, null, null, null),
+                new PatientFormData(statusId, "NOT_DONE", null, null, null, null, null, null)), null, false);
+        assertEquals(4, registration(areaId).getReferrals().get(0).getForms().get(0).getAnswers().size());
+
+        MongoRepositoryFactory repositories = new MongoRepositoryFactory(template);
+        ReportServiceInArea reports = new ReportServiceInArea(trips,
+                repositories.getRepository(ModuleRepository.class, mock(FilterableRepository.class)),
+                repositories.getRepository(UserRepository.class, mock(FilterableRepository.class)),
+                registrations, mock(PatientsDrugRepository.class), new ExcelService(),
+                repositories.getRepository(PatientRepository.class, mock(FilterableRepository.class)),
+                mock(GroupReportService.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        reports.getAreaReport(null, false, null, areaId, null, response);
+        assertEquals(200, response.getStatus());
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            Sheet sheet = workbook.getSheet(module.getName());
+            assertEquals("نام اقدام", sheet.getRow(1).getCell(11).getStringCellValue());
+            assertEquals("وضعیت", sheet.getRow(1).getCell(12).getStringCellValue());
+            assertEquals("1) First action\n2) Second action", sheet.getRow(2).getCell(11).getStringCellValue());
+            assertEquals("1) انجام شده\n2) انجام نشده", sheet.getRow(2).getCell(12).getStringCellValue());
+            assertEquals("Synthetic doctor", sheet.getRow(2).getCell(9).getStringCellValue());
+            assertNotNull(workbook.getSheet("درخواست‌های آزمایشگاه"));
+        }
+        assertNull(registration(otherAreaId).getReferrals().get(0).getForms());
     }
 
     private void submit(ObjectId user) {

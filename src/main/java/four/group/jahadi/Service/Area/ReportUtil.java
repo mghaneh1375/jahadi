@@ -5,10 +5,12 @@ import four.group.jahadi.Models.Area.PatientAnswer;
 import four.group.jahadi.Models.Area.PatientForm;
 import four.group.jahadi.Models.Area.PatientJoinArea;
 import four.group.jahadi.Models.Patient;
+import four.group.jahadi.Models.Question.MultiAnswerQuestion;
 import four.group.jahadi.Models.Question.Question;
 import four.group.jahadi.Models.Question.SimpleQuestion;
 import four.group.jahadi.Models.Question.TableQuestion;
 import four.group.jahadi.Models.User;
+import four.group.jahadi.Utility.PairValue;
 import four.group.jahadi.Utility.Utility;
 import org.apache.poi.hssf.util.HSSFColor;
 import org.apache.poi.ss.usermodel.*;
@@ -26,6 +28,56 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class ReportUtil {
+
+    static CellStyle createMultiAnswerCellStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setWrapText(true);
+        style.setVerticalAlignment(VerticalAlignment.TOP);
+        return style;
+    }
+
+    private static void writeMultiAnswerCells(
+            MultiAnswerQuestion question, PatientForm form, Row row,
+            Map<ObjectId, Integer> columns, int incRowStep, CellStyle style
+    ) {
+        if (question.getQuestions() == null) return;
+        List<PatientAnswer> answers = form == null || form.getAnswers() == null
+                ? Collections.emptyList() : form.getAnswers();
+        for (Question child : question.getQuestions()) {
+            Integer column = columns.get(child.getId());
+            if (column == null) continue;
+            SimpleQuestion field = (SimpleQuestion) child;
+            List<String> lines = new ArrayList<>();
+            for (PatientAnswer answer : answers) {
+                if (answer == null || !Objects.equals(answer.getQuestionId(), child.getId())
+                        || answer.getAnswer() == null || answer.getAnswer().toString().isEmpty())
+                    continue;
+                String value = answer.getAnswer().toString();
+                if (field.getOptions() != null) {
+                    for (PairValue option : field.getOptions()) {
+                        if (Objects.equals(Objects.toString(option.getKey(), null), value) && option.getValue() != null) {
+                            value = option.getValue().toString();
+                            break;
+                        }
+                    }
+                }
+                lines.add((lines.size() + 1) + ") " + value);
+            }
+            String text = String.join("\n", lines);
+            Cell cell = row.createCell(column);
+            cell.setCellValue(text);
+            cell.setCellStyle(style);
+            if (!text.isEmpty()) {
+                int width = Math.max(1, row.getSheet().getColumnWidth(column) / 256);
+                int visualLines = Arrays.stream(text.split("\\R", -1))
+                        .mapToInt(line -> Math.max(1, (line.length() + width - 1) / width)).sum();
+                float height = Math.min(409, row.getSheet().getDefaultRowHeightInPoints() * visualLines);
+                row.setHeightInPoints(Math.max(row.getHeightInPoints(), height));
+            }
+            if (incRowStep > 1)
+                mergeCell(row.getSheet(), row, column);
+        }
+    }
 
     private static void mergeCell(Sheet sheet, Row r, int cellIdx) {
         sheet.addMergedRegion(new CellRangeAddress(
@@ -90,7 +142,8 @@ public class ReportUtil {
             ObjectId subModuleId,
             List<Question> subModuleQuestions,
             HashMap<ObjectId, Integer> questionsColIdx,
-            HashMap<ObjectId, ObjectId> pp
+            HashMap<ObjectId, ObjectId> pp,
+            CellStyle multiAnswerStyle
     ) {
         patients.forEach(patient -> {
             AtomicReference<Row> patientRow = new AtomicReference<>();
@@ -140,6 +193,12 @@ public class ReportUtil {
                         subModuleQuestions.forEach(question -> {
                             if (!questionsColIdx.containsKey(question.getId()))
                                 return;
+
+                            if (question.getQuestionType() == QuestionType.MULTI_ANSWER) {
+                                writeMultiAnswerCells((MultiAnswerQuestion) question, finalPatientForm,
+                                        patientRow.get(), questionsColIdx, incRowStep, multiAnswerStyle);
+                                return;
+                            }
 
                             Optional<PatientAnswer> patientAnswer1 = finalPatientForm == null
                                     ? Optional.empty()
@@ -224,7 +283,8 @@ public class ReportUtil {
             ObjectId referId,
             ObjectId subModuleId,
             List<Question> subModuleQuestions,
-            HashMap<ObjectId, Integer> questionsColIdx
+            HashMap<ObjectId, Integer> questionsColIdx,
+            CellStyle multiAnswerStyle
     ) {
         AtomicReference<Row> patientRow = new AtomicReference<>();
 
@@ -270,6 +330,12 @@ public class ReportUtil {
         subModuleQuestions.forEach(question -> {
             if (!questionsColIdx.containsKey(question.getId()))
                 return;
+
+            if (question.getQuestionType() == QuestionType.MULTI_ANSWER) {
+                writeMultiAnswerCells((MultiAnswerQuestion) question, finalPatientForm,
+                        patientRow.get(), questionsColIdx, incRowStep, multiAnswerStyle);
+                return;
+            }
 
             Optional<PatientAnswer> patientAnswer1 = finalPatientForm == null
                     ? Optional.empty()

@@ -90,6 +90,9 @@ public class ExcelService {
                     Cell cell2 = row.createCell(colIdx.getAndIncrement());
                     cell2.setCellValue(((SimpleQuestion) question).getQuestion());
                     break;
+                case MULTI_ANSWER:
+                    colIdx.set(writeMultiAnswerHeader((MultiAnswerQuestion) question, row, colIdx.get(), questionsColIdx));
+                    break;
                 case CHECK_LIST:
                     Cell cell;
                     if (question instanceof SimpleQuestion) {
@@ -126,6 +129,9 @@ public class ExcelService {
                             case SIMPLE:
                                 Cell cell3 = row.createCell(colIdx.getAndIncrement());
                                 cell3.setCellValue(((SimpleQuestion) question1).getQuestion());
+                                break;
+                            case MULTI_ANSWER:
+                                colIdx.set(writeMultiAnswerHeader((MultiAnswerQuestion) question1, row, colIdx.get(), questionsColIdx));
                                 break;
                             case CHECK_LIST:
                                 for (int j = 0; j < ((CheckListGroupQuestion) question1).getQuestions().size(); j++) {
@@ -171,6 +177,20 @@ public class ExcelService {
         return new short[]{(short) maxRow.get(), (short) colIdx.get()};
     }
 
+    private int writeMultiAnswerHeader(
+            MultiAnswerQuestion question, Row row, int column,
+            HashMap<ObjectId, Integer> questionsColIdx
+    ) {
+        if (question.getQuestions() == null) return column;
+        String prefix = question.getSectionTitle() == null || question.getSectionTitle().isBlank()
+                ? "" : question.getSectionTitle() + " - ";
+        for (Question child : question.getQuestions()) {
+            questionsColIdx.put(child.getId(), column);
+            row.createCell(column++).setCellValue(prefix + ((SimpleQuestion) child).getQuestion());
+        }
+        return column;
+    }
+
     public void writeSubModuleSecondHeader(
             Sheet sheet, SubModule subModule,
             int startIdx
@@ -182,6 +202,10 @@ public class ExcelService {
             switch (question.getQuestionType()) {
                 case SIMPLE:
                     colIdx.getAndIncrement();
+                    break;
+                case MULTI_ANSWER:
+                    MultiAnswerQuestion multiAnswer = (MultiAnswerQuestion) question;
+                    colIdx.addAndGet(multiAnswer.getQuestions() == null ? 0 : multiAnswer.getQuestions().size());
                     break;
                 case CHECK_LIST:
                     if (question instanceof SimpleQuestion) {
@@ -201,6 +225,10 @@ public class ExcelService {
                         switch (question1.getQuestionType()) {
                             case SIMPLE:
                                 colIdx.getAndIncrement();
+                                break;
+                            case MULTI_ANSWER:
+                                MultiAnswerQuestion nestedMultiAnswer = (MultiAnswerQuestion) question1;
+                                colIdx.addAndGet(nestedMultiAnswer.getQuestions() == null ? 0 : nestedMultiAnswer.getQuestions().size());
                                 break;
                             case CHECK_LIST:
                                 ((CheckListGroupQuestion) question1).getQuestions().forEach(question11 ->
