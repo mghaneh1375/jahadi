@@ -4,14 +4,9 @@ import four.group.jahadi.DTO.groupDashboard.PatientsAnswersDto;
 import four.group.jahadi.DTO.profile.AreaStat;
 import four.group.jahadi.Exception.InvalidIdException;
 import four.group.jahadi.Models.Module;
-import four.group.jahadi.Models.SubModule;
-import four.group.jahadi.Models.Question.CheckListGroupQuestion;
-import four.group.jahadi.Models.Question.Question;
-import four.group.jahadi.Models.Question.SimpleQuestion;
 import four.group.jahadi.Repository.AdminPatientsReportRepository;
 import four.group.jahadi.Repository.ModuleRepository;
 import four.group.jahadi.Repository.Area.impl.PatientStats;
-import four.group.jahadi.Utility.PairValue;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -21,7 +16,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,10 +44,7 @@ public class AdminPatientsDashboardService {
     @Cacheable(value = "admin-patients-answers", key = "#moduleId + '_' + #areaId + '_' + #tripId")
     public PatientsAnswersDto answers(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
         Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
-        Map<ObjectId, GroupDashboardService.QuestionDigest> questions = new LinkedHashMap<>();
-        if (module.getSubModules() != null) {
-            for (SubModule subModule : module.getSubModules()) collectQuestions(subModule.getQuestions(), questions);
-        }
+        Map<ObjectId, GroupDashboardService.QuestionDigest> questions = PatientAnswerQuestionCollector.collect(module);
         for (Document count : repository.answerCounts(moduleId, areaId, tripId, questions.keySet())) {
             GroupDashboardService.QuestionDigest question = questions.get(count.getObjectId("questionId"));
             if (question == null || count.get("answer") == null) continue;
@@ -69,23 +60,5 @@ public class AdminPatientsDashboardService {
     @CachePut(value = "admin-patients-answers", key = "#moduleId + '_' + #areaId + '_' + #tripId")
     public PatientsAnswersDto answersForceReload(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
         return answers(moduleId, areaId, tripId);
-    }
-
-    private void collectQuestions(List<? extends Question> definitions, Map<ObjectId, GroupDashboardService.QuestionDigest> questions) {
-        if (definitions == null) return;
-        // Match the group report's supported checklist question/option statistics.
-        for (Question definition : definitions) {
-            if (!(definition instanceof CheckListGroupQuestion)) continue;
-            CheckListGroupQuestion checklist = (CheckListGroupQuestion) definition;
-            if (checklist.getQuestions() == null || checklist.getOptions() == null) continue;
-            for (SimpleQuestion question : checklist.getQuestions()) {
-                if (question.getId() == null) continue;
-                List<GroupDashboardService.OptionDigest> options = new ArrayList<>();
-                for (PairValue option : checklist.getOptions()) {
-                    if (option != null && option.getKey() != null) options.add(new GroupDashboardService.OptionDigest(option, 0));
-                }
-                questions.put(question.getId(), new GroupDashboardService.QuestionDigest(question.getQuestion(), options));
-            }
-        }
     }
 }

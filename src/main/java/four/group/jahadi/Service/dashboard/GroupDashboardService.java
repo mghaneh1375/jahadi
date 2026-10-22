@@ -15,7 +15,6 @@ import four.group.jahadi.Exception.InvalidIdException;
 import four.group.jahadi.Models.Area.Area;
 import four.group.jahadi.Models.*;
 import four.group.jahadi.Models.Module;
-import four.group.jahadi.Models.Question.*;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
 import four.group.jahadi.Repository.Area.impl.*;
 import four.group.jahadi.Repository.ModuleRepository;
@@ -414,18 +413,11 @@ public class GroupDashboardService {
             ObjectId tripId, ObjectId groupId
     ) {
         Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
-        HashMap<ObjectId, QuestionDigest> questions = new HashMap<>();
-        for(SubModule subModule : module.getSubModules()) {
-            fetchQuestionIds(subModule.getQuestions(), questions, null);
-        }
-        if(questions.isEmpty())
-            return ResponseEntity.ok().build();
+        Map<ObjectId, QuestionDigest> questions = PatientAnswerQuestionCollector.collect(module);
+        List<GroupedAnswer> patientsAnswers = questions.isEmpty() ? Collections.emptyList()
+                : patientsInAreaRepository.getPatientsAnswers(moduleId, areaId, tripId, groupId, questions.keySet());
 
-        List<GroupedAnswer> patientsAnswers = patientsInAreaRepository.getPatientsAnswers(
-                moduleId, areaId, tripId, groupId, questions.keySet()
-        );
-
-        HashMap<String, OptionDigest> optionDigestHashMap = new HashMap();
+        Map<String, OptionDigest> optionDigestHashMap = new HashMap<>();
         for(ObjectId objectId : questions.keySet()) {
             QuestionDigest questionDigest = questions.get(objectId);
             for(OptionDigest optionDigest : questionDigest.optionsDigest) {
@@ -437,8 +429,11 @@ public class GroupDashboardService {
         }
 
         for (GroupedAnswer groupedAnswer : patientsAnswers) {
-            for(String answer : groupedAnswer.getAnswers()) {
-                optionDigestHashMap.get(groupedAnswer.getQuestionId().toString() + "_" + answer).inc();
+            if (groupedAnswer.getQuestionId() == null || groupedAnswer.getAnswers() == null) continue;
+            for (String answer : groupedAnswer.getAnswers()) {
+                if (answer == null) continue;
+                OptionDigest option = optionDigestHashMap.get(groupedAnswer.getQuestionId().toString() + "_" + answer);
+                if (option != null) option.inc();
             }
         }
 
@@ -449,41 +444,5 @@ public class GroupDashboardService {
                         .refreshTime(LocalDateTime.now())
                         .build()
         );
-    }
-
-    private void fetchQuestionIds(
-            List<? extends Question> questions,
-            HashMap<ObjectId, QuestionDigest> result,
-            List<PairValue> options
-    ) {
-        for(Question question : questions) {
-            if((question instanceof SimpleQuestion && options == null) ||
-                    question instanceof TableQuestion ||
-                    question instanceof GroupQuestion ||
-                    question instanceof ListQuestion
-            )
-                continue;
-
-            if(question instanceof SimpleQuestion) {
-                result.put(
-                        question.getId(),
-                        new QuestionDigest(
-                                ((SimpleQuestion) question).getQuestion(),
-                                options.stream()
-                                        .map(pairValue -> new OptionDigest(pairValue, 0))
-                                        .collect(Collectors.toList())
-                        )
-                );
-            }
-
-            if(question instanceof CheckListGroupQuestion) {
-                CheckListGroupQuestion checkListGroupQuestion = (CheckListGroupQuestion) question;
-                fetchQuestionIds(
-                        checkListGroupQuestion.getQuestions(),
-                        result,
-                        checkListGroupQuestion.getOptions()
-                );
-            }
-        }
     }
 }

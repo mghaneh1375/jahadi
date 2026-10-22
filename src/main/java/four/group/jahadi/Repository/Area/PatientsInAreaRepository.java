@@ -663,6 +663,8 @@ public interface PatientsInAreaRepository extends MongoRepository<PatientsInArea
 
             "{ $match: { 'referrals.forms.answers.question_id': { $in: ?4 } } }",
 
+            "{ $unwind: '$referrals.forms.answers.answer' }",
+
             "{ $group: { " +
                     "_id: '$referrals.forms.answers.question_id', " +
                     "answers: { $push: '$referrals.forms.answers.answer' } " +

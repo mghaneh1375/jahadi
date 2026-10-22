@@ -63,6 +63,7 @@ public class AdminPatientsReportRepository {
         stages.add(Document.parse("{ $unwind: '$referrals.forms' }"));
         stages.add(Document.parse("{ $unwind: '$referrals.forms.answers' }"));
         stages.add(new Document("$match", new Document("referrals.forms.answers.question_id", new Document("$in", new ArrayList<>(questionIds)))));
+        stages.add(Document.parse("{ $unwind: '$referrals.forms.answers.answer' }"));
         stages.add(Document.parse("{ $group: { _id: { questionId: '$referrals.forms.answers.question_id', answer: '$referrals.forms.answers.answer' }, count: { $sum: 1 } } }"));
         stages.add(Document.parse("{ $project: { _id: 0, questionId: '$_id.questionId', answer: '$_id.answer', count: 1 } }"));
         return mongoTemplate.aggregate(aggregation(stages), "patients_in_area", Document.class).getMappedResults();
