@@ -35,42 +35,30 @@ public interface ExternalReferralRepository extends
     @Aggregation(pipeline = {
             "{ $project: { form_id:1, area_id: 1, created_at: 1, patient_id: 1 } }",
             "{ $match: { created_at: { $gte: ?0, $lte: ?1 } } }",
-            "{ $lookup: { " +
-                    "from: 'trip', " +
-                    "let: { areaId: '$area_id', createdAt: '$created_at' }, " +
-                    "pipeline: [ " +
+            "{ $lookup: { from: 'trip', let: { areaId: '$area_id' }, pipeline: [ " +
+                    "{ $match: { $or: [ { $expr: { $eq: [?2, null] } }, { 'groups_with_access.group_id': ?2 } ] } }, " +
                     "{ $unwind: '$areas' }, " +
-                    "{ $match: { $expr: { $and: [ " +
-                    "{ $eq: ['$areas._id', '$$areaId'] }, " +
-                    "] } } }, " +
+                    "{ $match: { $expr: { $eq: ['$areas._id', '$$areaId'] } } }, " +
                     "{ $project: { state: '$areas.state', _id: 0 } } " +
-                    "], " +
-                    "as: 'areaInfo' " +
-                    "} }",
+                    "], as: 'areaInfo' } }",
             "{ $unwind: { path: '$areaInfo', preserveNullAndEmptyArrays: false } }",
             "{ $group: { _id: '$areaInfo.state', uniquePatients: { $addToSet: '$form_id' } } }",
             "{ $project: { province: '$_id', count: { $size: '$uniquePatients' }, _id: 0 } }"
     })
-    List<PerProvinceData> countExternalServicesByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    List<PerProvinceData> countExternalServicesByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 
     @Aggregation(pipeline = {
 //            "{ $project: { area_id: 1, created_at: 1, jahadi_paid: 1 } }",
             "{ $match: { created_at: { $gte: ?0, $lte: ?1 } } }",
-            "{ $lookup: { " +
-                    "from: 'trip', " +
-                    "let: { areaId: '$area_id', createdAt: '$created_at' }, " +
-                    "pipeline: [ " +
+            "{ $lookup: { from: 'trip', let: { areaId: '$area_id' }, pipeline: [ " +
+                    "{ $match: { $or: [ { $expr: { $eq: [?2, null] } }, { 'groups_with_access.group_id': ?2 } ] } }, " +
                     "{ $unwind: '$areas' }, " +
-                    "{ $match: { $expr: { $and: [ " +
-                    "{ $eq: ['$areas._id', '$$areaId'] }, " +
-                    "] } } }, " +
+                    "{ $match: { $expr: { $eq: ['$areas._id', '$$areaId'] } } }, " +
                     "{ $project: { state: '$areas.state', _id: 0 } } " +
-                    "], " +
-                    "as: 'areaInfo' " +
-                    "} }",
+                    "], as: 'areaInfo' } }",
             "{ $unwind: { path: '$areaInfo', preserveNullAndEmptyArrays: false } }",
             "{ $group: { _id: '$areaInfo.state', totalAmount: { $sum: '$jahadi_paid' } } }",
             "{ $project: { province: '$_id', count: '$totalAmount', _id: 0 } }"
     })
-    List<FinantialPerProvinceData> amountSumExternalServicesByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    List<FinantialPerProvinceData> amountSumExternalServicesByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 }

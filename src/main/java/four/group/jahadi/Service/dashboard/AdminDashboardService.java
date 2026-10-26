@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.bson.types.ObjectId;
 
 @Service
 @RequiredArgsConstructor
@@ -35,14 +36,20 @@ public class AdminDashboardService {
     private final ThresholdService thresholdService;
     private final AdminMembersReportRepository adminMembersReportRepository;
 
-    @Cacheable(value = "admin-members-report", key = "'all'")
-    public GroupMembersReport membersReport() {
-        return adminMembersReportRepository.membersReport(LocalDateTime.now());
+    @Cacheable(value = "admin-members-report", key = "#groupId == null ? 'all' : #groupId.toString()")
+    public GroupMembersReport membersReport(ObjectId groupId) {
+        return adminMembersReportRepository.membersReport(LocalDateTime.now(), groupId);
     }
 
-    @CachePut(value = "admin-members-report", key = "'all'")
-    public GroupMembersReport membersReportForceReload() {
-        return membersReport();
+    @CachePut(value = "admin-members-report", key = "#groupId == null ? 'all' : #groupId.toString()")
+    public GroupMembersReport membersReportForceReload(ObjectId groupId) {
+        return membersReport(groupId);
+    }
+
+    public List<ProfileDigest> groupFilterOptions() {
+        return groupRepository.findAllDashboardFilterOptions().stream()
+                .map(group -> ProfileDigest.builder().id(group.getId()).name(group.getName()).build())
+                .collect(Collectors.toList());
     }
 
     public AdminDashboardData get() {
@@ -140,165 +147,83 @@ public class AdminDashboardService {
                 .build();
     }
 
-    @Cacheable(cacheNames = "areasPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto areasPerProvince(
-            String from, String to
-    ) {
-        return PerProvinceStatDto
-                .builder()
-                .report(
-                        tripRepository.countTripsByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.AREAS_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "areasPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto areasPerProvince(String from, String to, ObjectId groupId) {
+        return PerProvinceStatDto.builder()
+                .report(tripRepository.countTripsByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.AREAS_PER_PROVINCE)).build();
     }
 
-    @Cacheable(cacheNames = "membersPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto membersPerProvince(
-            String from, String to
-    ) {
-        return PerProvinceStatDto
-                .builder()
-                .report(
-                        tripRepository.countMembersByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.MEMBERS_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "membersPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto membersPerProvince(String from, String to, ObjectId groupId) {
+        return PerProvinceStatDto.builder()
+                .report(tripRepository.countMembersByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.MEMBERS_PER_PROVINCE)).build();
     }
 
-    @Cacheable(cacheNames = "patientsPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto patientsPerProvince(
-            String from, String to
-    ) {
-        return PerProvinceStatDto
-                .builder()
-                .report(
-                        patientsInAreaRepository.countPatientsByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.PATIENTS_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "patientsPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto patientsPerProvince(String from, String to, ObjectId groupId) {
+        return PerProvinceStatDto.builder()
+                .report(patientsInAreaRepository.countPatientsByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.PATIENTS_PER_PROVINCE)).build();
     }
 
-    @Cacheable(cacheNames = "drugsPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto drugsPerProvince(
-            String from, String to
-    ) {
-        return PerProvinceStatDto
-                .builder()
-                .report(
-                        drugsInAreaRepository.countDrugsByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.DRUGS_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "drugsPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto drugsPerProvince(String from, String to, ObjectId groupId) {
+        return PerProvinceStatDto.builder()
+                .report(drugsInAreaRepository.countDrugsByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.DRUGS_PER_PROVINCE)).build();
     }
 
-    @Cacheable(cacheNames = "externalServicesPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto externalServicesPerProvince(
-            String from, String to
-    ) {
-        return PerProvinceStatDto
-                .builder()
-                .report(
-                        externalReferralRepository.countExternalServicesByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.EXTERNAL_SERVICES_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "externalServicesPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto externalServicesPerProvince(String from, String to, ObjectId groupId) {
+        return PerProvinceStatDto.builder()
+                .report(externalReferralRepository.countExternalServicesByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.EXTERNAL_SERVICES_PER_PROVINCE)).build();
     }
 
-    @Cacheable(cacheNames = "finantialExternalServicesPerProvince", key = "#from + '_' + #to")
-    public FinantialPerProvinceStatDto finantialExternalServicesPerProvince(
-            String from, String to
-    ) {
-        return FinantialPerProvinceStatDto
-                .builder()
-                .report(
-                        externalReferralRepository.amountSumExternalServicesByStateInDateRange(
-                                Utility.getLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(from)
-                                ),
-                                Utility.getLastLocalDateTime(
-                                        Utility.convertJalaliToGregorianDate(to)
-                                )
-                        )
-                )
-                .thresholds(
-                        thresholdService.getThreshold(ReportType.FINANCIAL_EXTERNAL_SERVICES_PER_PROVINCE)
-                )
-                .build();
+    @Cacheable(cacheNames = "finantialExternalServicesPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public FinantialPerProvinceStatDto finantialExternalServicesPerProvince(String from, String to, ObjectId groupId) {
+        return FinantialPerProvinceStatDto.builder()
+                .report(externalReferralRepository.amountSumExternalServicesByStateInDateRange(startOf(from), endOf(to), groupId))
+                .thresholds(thresholdService.getThreshold(ReportType.FINANCIAL_EXTERNAL_SERVICES_PER_PROVINCE)).build();
     }
 
-    @CachePut(cacheNames = "areasPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto areasPerProvinceForceReload(String from, String to) {
-        return areasPerProvince(from, to);
+    @CachePut(cacheNames = "areasPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto areasPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return areasPerProvince(from, to, groupId);
     }
 
-    @CachePut(cacheNames = "membersPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto membersPerProvinceForceReload(String from, String to) {
-        return membersPerProvince(from, to);
+    @CachePut(cacheNames = "membersPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto membersPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return membersPerProvince(from, to, groupId);
     }
 
-    @CachePut(cacheNames = "patientsPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto patientsPerProvinceForceReload(String from, String to) {
-        return patientsPerProvince(from, to);
+    @CachePut(cacheNames = "patientsPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto patientsPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return patientsPerProvince(from, to, groupId);
     }
 
-    @CachePut(cacheNames = "drugsPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto drugsPerProvinceForceReload(String from, String to) {
-        return drugsPerProvince(from, to);
+    @CachePut(cacheNames = "drugsPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto drugsPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return drugsPerProvince(from, to, groupId);
     }
 
-    @CachePut(cacheNames = "externalServicesPerProvince", key = "#from + '_' + #to")
-    public PerProvinceStatDto externalServicesPerProvinceForceReload(String from, String to) {
-        return externalServicesPerProvince(from, to);
+    @CachePut(cacheNames = "externalServicesPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public PerProvinceStatDto externalServicesPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return externalServicesPerProvince(from, to, groupId);
     }
 
-    @CachePut(cacheNames = "finantialExternalServicesPerProvince", key = "#from + '_' + #to")
-    public FinantialPerProvinceStatDto finantialExternalServicesPerProvinceForceReload(String from, String to) {
-        return finantialExternalServicesPerProvince(from, to);
+    @CachePut(cacheNames = "finantialExternalServicesPerProvince", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #from + '_' + #to")
+    public FinantialPerProvinceStatDto finantialExternalServicesPerProvinceForceReload(String from, String to, ObjectId groupId) {
+        return finantialExternalServicesPerProvince(from, to, groupId);
+    }
+
+    private LocalDateTime startOf(String jalaliDate) {
+        return Utility.getLocalDateTime(Utility.convertJalaliToGregorianDate(jalaliDate));
+    }
+
+    private LocalDateTime endOf(String jalaliDate) {
+        return Utility.getLastLocalDateTime(Utility.convertJalaliToGregorianDate(jalaliDate));
     }
 }

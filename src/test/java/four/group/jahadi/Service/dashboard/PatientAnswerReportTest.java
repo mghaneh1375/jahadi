@@ -98,7 +98,7 @@ class PatientAnswerReportTest {
         assertEquals(1, counter(report, "وضعیت جلسه", "no"));
         Set<ObjectId> ids = Set.of(glasses.getId(), sunglasses.getId(), right.getId(), left.getId(), checklistChild.getId(), repeated.getId());
         if (dashboard == Dashboard.GROUP) verify(groupRepository).getPatientsAnswers(moduleId, areaId, tripId, groupId, ids);
-        else verify(adminRepository).answerCounts(moduleId, areaId, tripId, ids);
+        else verify(adminRepository).answerCounts(moduleId, areaId, tripId, null, ids);
     }
 
     @ParameterizedTest
@@ -145,13 +145,13 @@ class PatientAnswerReportTest {
                 counts.add(new Document("questionId", answer.getQuestionId()).append("answer", value).append("count", 1));
             }
         }
-        when(adminRepository.answerCounts(eq(moduleId), eq(areaId), eq(tripId), anySet())).thenReturn(counts);
+        when(adminRepository.answerCounts(eq(moduleId), eq(areaId), eq(tripId), isNull(), anySet())).thenReturn(counts);
         PatientsAnswersDto result;
         if (dashboard == Dashboard.GROUP) {
             result = new GroupDashboardService(null, groupRepository, null, null, modules, null, null)
                     .getPatientsAnswers(moduleId, areaId, tripId, groupId).getBody();
         } else {
-            result = new AdminPatientsDashboardService(adminRepository, modules).answers(moduleId, areaId, tripId);
+            result = new AdminPatientsDashboardService(adminRepository, modules).answers(moduleId, areaId, tripId, null);
         }
         assertNotNull(result);
         assertNotNull(result.getRefreshTime());

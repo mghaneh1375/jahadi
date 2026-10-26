@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.stereotype.Repository;
+import org.bson.types.ObjectId;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,7 +27,7 @@ import java.util.stream.Collectors;
 public class AdminTripsReportRepository {
     private final MongoTemplate mongoTemplate;
 
-    public GroupStatistics allTrips() {
+    public GroupStatistics allTrips(ObjectId groupId) {
         // Count trips before unwinding areas so trips still being configured are included.
         Document facets = new Document("tripCount", List.of(Document.parse("{ $count: 'count' }")))
                 .append("areaCount", List.of(Document.parse("{ $unwind: '$areas' }"),
@@ -39,11 +40,15 @@ public class AdminTripsReportRepository {
             projection.append(field, new Document("$ifNull", Arrays.asList(
                     new Document("$arrayElemAt", List.of("$" + field + ".count", 0)), 0)));
         }
-        return mongoTemplate.aggregate(aggregation(List.of(new Document("$facet", facets), new Document("$project", projection))),
+        List<Document> stages = new ArrayList<>();
+        if (groupId != null) stages.add(new Document("$match", new Document("groups_with_access.group_id", groupId)));
+        stages.add(new Document("$facet", facets));
+        stages.add(new Document("$project", projection));
+        return mongoTemplate.aggregate(aggregation(stages),
                 "trip", GroupStatistics.class).getUniqueMappedResult();
     }
 
-    public List<MonthlyTripCount> tripsPerMonth(String year) {
+    public List<MonthlyTripCount> tripsPerMonth(String year, ObjectId groupId) {
         if (year != null) year = Utility.convertPersianDigits(year);
         if (year == null || !year.matches("^(13|14)\\d{2}$")) throw new InvalidFieldsException("سال نامعتبر است");
         int jalaliYear = Integer.parseInt(year);
@@ -51,8 +56,10 @@ public class AdminTripsReportRepository {
         for (int month = 0; month <= 12; month++) {
             boundaries.add(stored(jalaliDate(jalaliYear + month / 12, month % 12, 1).atStartOfDay()));
         }
+        Document match = new Document("start_at", new Document("$gte", boundaries.get(0)).append("$lt", boundaries.get(12)));
+        if (groupId != null) match.append("groups_with_access.group_id", groupId);
         List<Document> rows = mongoTemplate.aggregate(aggregation(List.of(
-                new Document("$match", new Document("start_at", new Document("$gte", boundaries.get(0)).append("$lt", boundaries.get(12)))),
+                new Document("$match", match),
                 new Document("$bucket", new Document("groupBy", "$start_at").append("boundaries", boundaries)
                         .append("output", new Document("count", new Document("$sum", 1)))))), "trip", Document.class).getMappedResults();
         long[] counts = new long[12];
@@ -62,23 +69,26 @@ public class AdminTripsReportRepository {
         return result;
     }
 
-    public List<PerProvinceData> perProvinceTrips(String from, String to) {
+    public List<PerProvinceData> perProvinceTrips(String from, String to, ObjectId groupId) {
         LocalDate start = parseJalaliDate(from);
         LocalDate end = parseJalaliDate(to);
         if (end.isBefore(start)) throw new InvalidFieldsException("بازه تاریخ نامعتبر است");
         Document areaMatch = new Document("areas.start_at", new Document("$lt", stored(end.plusDays(1).atStartOfDay())))
                 .append("areas.end_at", new Document("$gte", stored(start.atStartOfDay())))
                 .append("areas.state", new Document("$type", "string").append("$ne", ""));
-        return mongoTemplate.aggregate(aggregation(List.of(
-                Document.parse("{ $unwind: '$areas' }"), new Document("$match", areaMatch),
-                // A trip shared by groups, or with several areas in one province, contributes once.
-                Document.parse("{ $group: { _id: { province: '$areas.state', trip: '$_id' } } }"),
-                Document.parse("{ $group: { _id: '$_id.province', count: { $sum: 1 } } }"),
-                Document.parse("{ $project: { _id: 0, province: '$_id', count: 1 } }"),
-                Document.parse("{ $sort: { count: -1, province: 1 } }"))), "trip", PerProvinceData.class).getMappedResults();
+        List<Document> stages = new ArrayList<>();
+        if (groupId != null) stages.add(new Document("$match", new Document("groups_with_access.group_id", groupId)));
+        stages.add(Document.parse("{ $unwind: '$areas' }"));
+        stages.add(new Document("$match", areaMatch));
+        // A trip shared by groups, or with several areas in one province, contributes once.
+        stages.add(Document.parse("{ $group: { _id: { province: '$areas.state', trip: '$_id' } } }"));
+        stages.add(Document.parse("{ $group: { _id: '$_id.province', count: { $sum: 1 } } }"));
+        stages.add(Document.parse("{ $project: { _id: 0, province: '$_id', count: 1 } }"));
+        stages.add(Document.parse("{ $sort: { count: -1, province: 1 } }"));
+        return mongoTemplate.aggregate(aggregation(stages), "trip", PerProvinceData.class).getMappedResults();
     }
 
-    public List<ProvinceGroupTrips> provinceGroupTrips(String province, String from, String to) {
+    public List<ProvinceGroupTrips> provinceGroupTrips(String province, String from, String to, ObjectId groupId) {
         if (province == null || province.trim().isEmpty()) throw new InvalidFieldsException("استان نامعتبر است");
         LocalDate start = parseJalaliDate(from);
         LocalDate end = parseJalaliDate(to);
@@ -86,12 +96,16 @@ public class AdminTripsReportRepository {
         Object first = stored(start.atStartOfDay());
         Object last = stored(end.atTime(23, 59, 59));
         // Match the trip and area interval rules of the map's areasPerProvince report.
+        Document tripMatch = overlappingInterval("", first, last);
+        if (groupId != null) tripMatch.append("groups_with_access.group_id", groupId);
+        Document groupAccessMatch = new Document("groups_with_access.group_id",
+                groupId == null ? new Document("$type", "objectId") : groupId);
         return mongoTemplate.aggregate(aggregation(List.of(
-                new Document("$match", overlappingInterval("", first, last)),
+                new Document("$match", tripMatch),
                 Document.parse("{ $unwind: '$areas' }"),
                 new Document("$match", overlappingInterval("areas.", first, last).append("areas.state", province)),
                 Document.parse("{ $unwind: '$groups_with_access' }"),
-                Document.parse("{ $match: { 'groups_with_access.group_id': { $type: 'objectId' } } }"),
+                new Document("$match", groupAccessMatch),
                 // Several matching areas or duplicate access entries still count as one trip per group.
                 Document.parse("{ $group: { _id: { group: '$groups_with_access.group_id', trip: '$_id' } } }"),
                 Document.parse("{ $group: { _id: '$_id.group', tripCount: { $sum: 1 } } }"),

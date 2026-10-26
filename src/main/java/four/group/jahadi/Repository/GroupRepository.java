@@ -50,4 +50,7 @@ public interface GroupRepository extends MongoRepository<Group, ObjectId>, Filte
     @Query(value = "{ '_id': { $in: ?0 } }",
             fields = "{ 'name': 1, 'deletedName': 1, 'removeAt': 1, 'pic': 1 }")
     List<Group> findDigestByIdsIn(List<ObjectId> ids);
+
+    @Query(value = "{removeAt: null}", fields = "{name: 1}", sort = "{name: 1, _id: 1}")
+    List<Group> findAllDashboardFilterOptions();
 }

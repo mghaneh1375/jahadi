@@ -21,22 +21,16 @@ public interface DrugsInAreaRepository extends MongoRepository<AreaDrugs, Object
 
   @Aggregation(pipeline = {
           "{ $match: { created_at: { $gte: ?0, $lte: ?1 } } }",
-          "{ $lookup: { " +
-                  "from: 'trip', " +
-                  "let: { areaId: '$area_id', createdAt: '$created_at' }, " +
-                  "pipeline: [ " +
+          "{ $lookup: { from: 'trip', let: { areaId: '$area_id' }, pipeline: [ " +
+                  "{ $match: { $or: [ { $expr: { $eq: [?2, null] } }, { 'groups_with_access.group_id': ?2 } ] } }, " +
                   "{ $unwind: '$areas' }, " +
-                  "{ $match: { $expr: { $and: [ " +
-                  "{ $eq: ['$areas._id', '$$areaId'] }, " +
-                  "] } } }, " +
+                  "{ $match: { $expr: { $eq: ['$areas._id', '$$areaId'] } } }, " +
                   "{ $project: { state: '$areas.state', _id: 0 } } " +
-                  "], " +
-                  "as: 'areaInfo' " +
-                  "} }",
+                  "], as: 'areaInfo' } }",
           "{ $unwind: { path: '$areaInfo', preserveNullAndEmptyArrays: false } }",
           "{ $group: { _id: '$areaInfo.state', uniquePatients: { $addToSet: '$drug_id' } } }",
           "{ $project: { province: '$_id', count: { $size: '$uniquePatients' }, _id: 0 } }"
   })
-  List<PerProvinceData> countDrugsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+  List<PerProvinceData> countDrugsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 
 }

@@ -64,13 +64,13 @@ class AdminDashboardAPIRoutesTest {
 
     @Test
     void adminCanReadAndForceRefreshTheGlobalReport() throws Exception {
-        when(service.membersReport()).thenReturn(new GroupMembersReport());
-        when(service.membersReportForceReload()).thenReturn(new GroupMembersReport());
+        when(service.membersReport(null)).thenReturn(new GroupMembersReport());
+        when(service.membersReportForceReload(null)).thenReturn(new GroupMembersReport());
         mvc.perform(get("/api/admin/dashboard/members-report").header("Test-Role", "ADMIN")).andExpect(status().isOk());
         mvc.perform(get("/api/admin/dashboard/members-report").header("Test-Role", "ADMIN")
                 .param("forceReload", "true")).andExpect(status().isOk());
-        verify(service).membersReport();
-        verify(service).membersReportForceReload();
+        verify(service).membersReport(null);
+        verify(service).membersReportForceReload(null);
     }
 
     @Test
@@ -79,7 +79,7 @@ class AdminDashboardAPIRoutesTest {
             mvc.perform(get("/api/admin/dashboard/members-report").header("Test-Role", role)).andExpect(status().isForbidden());
             for (String path : new String[] {"all-trips", "get-trips-per-month?year=1405", "per-province-trips?from=1405-01-01&to=1405-12-29",
                     "active-trips", "province-group-trips?province=test&from=1405-01-01&to=1405-12-29",
-                    "patient-filter-options", "get-patients-stat", "get-patients-answers?moduleId=111111111111111111111111"}) {
+                    "group-filter-options", "patient-filter-options", "get-patients-stat", "get-patients-answers?moduleId=111111111111111111111111"}) {
                 mvc.perform(get("/api/admin/dashboard/" + path).header("Test-Role", role)).andExpect(status().isForbidden());
             }
         }
@@ -91,7 +91,7 @@ class AdminDashboardAPIRoutesTest {
         mvc.perform(get("/api/admin/dashboard/members-report")).andExpect(status().isUnauthorized());
         for (String path : new String[] {"all-trips", "get-trips-per-month?year=1405", "per-province-trips?from=1405-01-01&to=1405-12-29",
                 "active-trips", "province-group-trips?province=test&from=1405-01-01&to=1405-12-29",
-                    "patient-filter-options", "get-patients-stat", "get-patients-answers?moduleId=111111111111111111111111"}) {
+                    "group-filter-options", "patient-filter-options", "get-patients-stat", "get-patients-answers?moduleId=111111111111111111111111"}) {
             mvc.perform(get("/api/admin/dashboard/" + path)).andExpect(status().isUnauthorized());
         }
         verifyNoInteractions(service, tripsService, patientsService, activeTripsService);
@@ -108,12 +108,12 @@ class AdminDashboardAPIRoutesTest {
                 .param("from", "1405-01-01").param("to", "1405-12-29")).andExpect(status().isOk());
         mvc.perform(get("/api/admin/dashboard/per-province-trips").header("Test-Role", "ADMIN")
                 .param("from", "1404-01-01").param("to", "1404-12-29").param("forceReload", "true")).andExpect(status().isOk());
-        verify(tripsService).allTrips();
-        verify(tripsService).allTripsForceReload();
-        verify(tripsService).tripsPerMonth("1405");
-        verify(tripsService).tripsPerMonthForceReload("1404");
-        verify(tripsService).perProvinceTrips("1405-01-01", "1405-12-29");
-        verify(tripsService).perProvinceTripsForceReload("1404-01-01", "1404-12-29");
+        verify(tripsService).allTrips(null);
+        verify(tripsService).allTripsForceReload(null);
+        verify(tripsService).tripsPerMonth("1405", null);
+        verify(tripsService).tripsPerMonthForceReload("1404", null);
+        verify(tripsService).perProvinceTrips("1405-01-01", "1405-12-29", null);
+        verify(tripsService).perProvinceTripsForceReload("1404-01-01", "1404-12-29", null);
     }
 
     @Test
@@ -130,11 +130,11 @@ class AdminDashboardAPIRoutesTest {
                 .param("moduleId", module.toString()).param("areaId", area.toString()).param("tripId", trip.toString())).andExpect(status().isOk());
         mvc.perform(get("/api/admin/dashboard/get-patients-answers").header("Test-Role", "ADMIN")
                 .param("moduleId", module.toString()).param("forceReload", "true")).andExpect(status().isOk());
-        verify(patientsService).filterOptions();
-        verify(patientsService).statistics(null, null, null);
-        verify(patientsService).statisticsForceReload(module, area, trip);
-        verify(patientsService).answers(module, area, trip);
-        verify(patientsService).answersForceReload(module, null, null);
+        verify(patientsService).filterOptions(null);
+        verify(patientsService).statistics(null, null, null, null);
+        verify(patientsService).statisticsForceReload(module, area, trip, null);
+        verify(patientsService).answers(module, area, trip, null);
+        verify(patientsService).answersForceReload(module, null, null, null);
     }
 
     @Test
@@ -156,25 +156,25 @@ class AdminDashboardAPIRoutesTest {
             mvc.perform(get("/api/admin/dashboard/" + metric).header("Test-Role", "ADMIN")
                     .param("from", from).param("to", to).param("forceReload", "true")).andExpect(status().isOk());
         }
-        verify(service).areasPerProvince(from, to);
-        verify(service).areasPerProvinceForceReload(from, to);
-        verify(service).membersPerProvince(from, to);
-        verify(service).membersPerProvinceForceReload(from, to);
-        verify(service).patientsPerProvince(from, to);
-        verify(service).patientsPerProvinceForceReload(from, to);
-        verify(service).drugsPerProvince(from, to);
-        verify(service).drugsPerProvinceForceReload(from, to);
-        verify(service).externalServicesPerProvince(from, to);
-        verify(service).externalServicesPerProvinceForceReload(from, to);
-        verify(service).finantialExternalServicesPerProvince(from, to);
-        verify(service).finantialExternalServicesPerProvinceForceReload(from, to);
+        verify(service).areasPerProvince(from, to, null);
+        verify(service).areasPerProvinceForceReload(from, to, null);
+        verify(service).membersPerProvince(from, to, null);
+        verify(service).membersPerProvinceForceReload(from, to, null);
+        verify(service).patientsPerProvince(from, to, null);
+        verify(service).patientsPerProvinceForceReload(from, to, null);
+        verify(service).drugsPerProvince(from, to, null);
+        verify(service).drugsPerProvinceForceReload(from, to, null);
+        verify(service).externalServicesPerProvince(from, to, null);
+        verify(service).externalServicesPerProvinceForceReload(from, to, null);
+        verify(service).finantialExternalServicesPerProvince(from, to, null);
+        verify(service).finantialExternalServicesPerProvinceForceReload(from, to, null);
     }
 
     @Test
     void adminCanReadCurrentTripsAndProvinceGroupCountsWithTheSelectedRange() throws Exception {
         when(activeTripsService.allActiveTrips()).thenReturn(new four.group.jahadi.DTO.profile.ActiveTripsCartable(java.util.List.of()));
         ObjectId group = new ObjectId();
-        when(tripsService.provinceGroupTrips("تهران", "1405-01-01", "1405-07-27")).thenReturn(java.util.List.of(
+        when(tripsService.provinceGroupTrips("تهران", "1405-01-01", "1405-07-27", null)).thenReturn(java.util.List.of(
                 new four.group.jahadi.DTO.dashboard.ProvinceGroupTrips(group, "گروه نمونه", 3)));
         mvc.perform(get("/api/admin/dashboard/active-trips").header("Test-Role", "ADMIN").accept(org.springframework.http.MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.activeTrips").isArray());
@@ -186,7 +186,41 @@ class AdminDashboardAPIRoutesTest {
         mvc.perform(get("/api/admin/dashboard/province-group-trips").header("Test-Role", "ADMIN")
                 .param("from", "1405-01-01").param("to", "1405-07-27")).andExpect(status().isBadRequest());
         verify(activeTripsService).allActiveTrips();
-        verify(tripsService).provinceGroupTrips("تهران", "1405-01-01", "1405-07-27");
+        verify(tripsService).provinceGroupTrips("تهران", "1405-01-01", "1405-07-27", null);
+    }
+
+    @Test
+    void selectedGroupIsBoundAcrossEveryDashboardReportFamily() throws Exception {
+        ObjectId group = new ObjectId();
+        ObjectId module = new ObjectId();
+        when(activeTripsService.forGroup(group)).thenReturn(new four.group.jahadi.DTO.profile.ActiveTripsCartable(java.util.List.of()));
+        when(service.groupFilterOptions()).thenReturn(java.util.List.of());
+
+        mvc.perform(get("/api/admin/dashboard/group-filter-options").header("Test-Role", "ADMIN")).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/active-trips").header("Test-Role", "ADMIN").param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/all-trips").header("Test-Role", "ADMIN").param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/get-trips-per-month").header("Test-Role", "ADMIN")
+                .param("year", "1405").param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/members-report").header("Test-Role", "ADMIN")
+                .param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/patient-filter-options").header("Test-Role", "ADMIN")
+                .param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/get-patients-stat").header("Test-Role", "ADMIN")
+                .param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/get-patients-answers").header("Test-Role", "ADMIN")
+                .param("moduleId", module.toString()).param("groupId", group.toString())).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/dashboard/areasPerProvince").header("Test-Role", "ADMIN")
+                .param("from", "1405-01-01").param("to", "1405-12-29").param("groupId", group.toString())).andExpect(status().isOk());
+
+        verify(service).groupFilterOptions();
+        verify(activeTripsService).forGroup(group);
+        verify(tripsService).allTrips(group);
+        verify(tripsService).tripsPerMonth("1405", group);
+        verify(service).membersReport(group);
+        verify(patientsService).filterOptions(group);
+        verify(patientsService).statistics(null, null, null, group);
+        verify(patientsService).answers(module, null, null, group);
+        verify(service).areasPerProvince("1405-01-01", "1405-12-29", group);
     }
 
     @Configuration

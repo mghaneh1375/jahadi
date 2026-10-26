@@ -20,9 +20,9 @@ import java.util.stream.Collectors;
 public class AdminPatientsReportRepository {
     private final MongoTemplate mongoTemplate;
 
-    public PatientStats statistics(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
-        boolean filtered = moduleId != null || areaId != null || tripId != null;
-        List<Document> stages = filtered ? registrationScope(moduleId, areaId, tripId) : new ArrayList<>();
+    public PatientStats statistics(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
+        boolean filtered = moduleId != null || areaId != null || tripId != null || groupId != null;
+        List<Document> stages = filtered ? registrationScope(moduleId, areaId, tripId, groupId) : new ArrayList<>();
         if (filtered) {
             // Apply registration/trip filters before deduplicating patients across areas.
             stages.add(Document.parse("{ $group: { _id: '$patient_id' } }"));
@@ -44,18 +44,20 @@ public class AdminPatientsReportRepository {
         return mongoTemplate.aggregate(aggregation(stages), filtered ? "patients_in_area" : "patient", PatientStats.class).getUniqueMappedResult();
     }
 
-    public List<AreaStat> filterOptions() {
-        return mongoTemplate.aggregate(aggregation(List.of(
-                Document.parse("{ $unwind: '$areas' }"),
+    public List<AreaStat> filterOptions(ObjectId groupId) {
+        List<Document> stages = new ArrayList<>();
+        if (groupId != null) stages.add(new Document("$match", new Document("groups_with_access.group_id", groupId)));
+        stages.addAll(List.of(Document.parse("{ $unwind: '$areas' }"),
                 Document.parse("{ $project: { _id: '$areas._id', name: '$areas.name', tripId: '$_id', tripName: '$name', "
                         + "moduleStats: { $map: { input: { $ifNull: ['$areas.modules', []] }, as: 'module', "
                         + "in: { _id: '$$module.module_id', name: '$$module.module_name' } } } } }"),
-                Document.parse("{ $sort: { tripName: 1, name: 1, _id: 1 } }"))), "trip", AreaStat.class).getMappedResults();
+                Document.parse("{ $sort: { tripName: 1, name: 1, _id: 1 } }")));
+        return mongoTemplate.aggregate(aggregation(stages), "trip", AreaStat.class).getMappedResults();
     }
 
-    public List<Document> answerCounts(ObjectId moduleId, ObjectId areaId, ObjectId tripId, Set<ObjectId> questionIds) {
+    public List<Document> answerCounts(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId, Set<ObjectId> questionIds) {
         if (questionIds.isEmpty()) return List.of();
-        List<Document> stages = registrationScope(moduleId, areaId, tripId);
+        List<Document> stages = registrationScope(moduleId, areaId, tripId, groupId);
         stages.add(Document.parse("{ $lookup: { from: 'patient', localField: 'patient_id', foreignField: '_id', as: 'patient' } }"));
         stages.add(Document.parse("{ $match: { 'patient.0': { $exists: true } } }"));
         stages.add(Document.parse("{ $unwind: '$referrals' }"));
@@ -69,15 +71,18 @@ public class AdminPatientsReportRepository {
         return mongoTemplate.aggregate(aggregation(stages), "patients_in_area", Document.class).getMappedResults();
     }
 
-    private List<Document> registrationScope(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
+    private List<Document> registrationScope(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
         List<Document> stages = new ArrayList<>();
         Document match = new Document();
         if (areaId != null) match.append("area_id", areaId);
         if (moduleId != null) match.append("referrals.module_id", moduleId);
         if (!match.isEmpty()) stages.add(new Document("$match", match));
-        if (tripId != null) {
+        if (tripId != null || groupId != null) {
             stages.add(Document.parse("{ $lookup: { from: 'trip', localField: 'area_id', foreignField: 'areas._id', as: 'trip' } }"));
-            stages.add(new Document("$match", new Document("trip._id", tripId)));
+            Document tripMatch = new Document();
+            if (tripId != null) tripMatch.append("trip._id", tripId);
+            if (groupId != null) tripMatch.append("trip.groups_with_access.group_id", groupId);
+            stages.add(new Document("$match", tripMatch));
         }
         return stages;
     }

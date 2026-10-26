@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.stereotype.Repository;
+import org.bson.types.ObjectId;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -19,10 +20,12 @@ import java.util.stream.Collectors;
 public class AdminMembersReportRepository {
     private final MongoTemplate mongoTemplate;
 
-    public GroupMembersReport membersReport(LocalDateTime now) {
+    public GroupMembersReport membersReport(LocalDateTime now, ObjectId groupId) {
         // Use the application's date converter, including its stored Tehran wall-clock convention.
         Object storedNow = mongoTemplate.getConverter().convertToMongoType(now);
-        List<Document> attendance = Arrays.asList(
+        List<Document> attendance = new ArrayList<>();
+        if (groupId != null) attendance.add(new Document("$match", new Document("groups_with_access.group_id", groupId)));
+        attendance.addAll(Arrays.asList(
                 Document.parse("{ $unwind: '$areas' }"),
                 Document.parse("{ $match: { $expr: { $in: ['$$userId', { $ifNull: ['$areas.members', []] }] } } }"),
                 new Document("$group", new Document("_id", null)
@@ -32,11 +35,13 @@ public class AdminMembersReportRepository {
                                         new Document("$ne", Arrays.asList(new Document("$ifNull", Arrays.asList("$areas.start_at", null)), null)),
                                         new Document("$lte", Arrays.asList("$areas.start_at", storedNow)),
                                         new Document("$gte", Arrays.asList("$areas.end_at", storedNow)))),
-                                1, 0))))));
+                                1, 0)))))));
 
         List<Document> stages = new ArrayList<>();
-        // No group/status restriction: include every nondeleted user with Jahadgar access.
-        stages.add(Document.parse("{ $match: { accesses: 'JAHADI', remove_at: null } }"));
+        // Include every nondeleted Jahadgar globally, or only accounts attached to the selected group.
+        Document userMatch = new Document("accesses", "JAHADI").append("remove_at", null);
+        if (groupId != null) userMatch.append("group_id", groupId);
+        stages.add(new Document("$match", userMatch));
         stages.add(new Document("$lookup", new Document("from", "trip")
                 .append("let", new Document("userId", "$_id"))
                 .append("pipeline", attendance).append("as", "attendance")));

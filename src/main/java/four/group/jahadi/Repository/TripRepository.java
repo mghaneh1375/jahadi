@@ -191,11 +191,11 @@ public interface TripRepository extends MongoRepository<Trip, ObjectId>, Filtera
 
 
     @Aggregation(pipeline = {
-            "{ $match: { $or: [ " +
+            "{ $match: { $and: [ { $or: [ { $expr: { $eq: [?2, null] } }, { 'groupsWithAccess.groupId': ?2 } ] }, { $or: [ " +
                     "  { start_at: { $lte: ?1 }, end_at: { $gte: ?0 } }, " +
                     "  { start_at: { $gte: ?0, $lte: ?1 } }, " +
                     "  { end_at: { $gte: ?0, $lte: ?1 } } " +
-                    "] } }",
+                    "] } ] } }",
             "{ $unwind: '$areas' }",
             "{ $match: { $or: [ " +
                     "  { 'areas.start_at': { $lte: ?1 }, 'areas.end_at': { $gte: ?0 } }, " +
@@ -213,14 +213,14 @@ public interface TripRepository extends MongoRepository<Trip, ObjectId>, Filtera
                     "} }",
             "{ $sort: { count: -1 } }"
     })
-    List<PerProvinceData> countTripsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    List<PerProvinceData> countTripsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 
     @Aggregation(pipeline = {
-            "{ $match: { $or: [ " +
+            "{ $match: { $and: [ { $or: [ { $expr: { $eq: [?2, null] } }, { 'groupsWithAccess.groupId': ?2 } ] }, { $or: [ " +
                     "  { start_at: { $lte: ?1 }, end_at: { $gte: ?0 } }, " +
                     "  { start_at: { $gte: ?0, $lte: ?1 } }, " +
                     "  { end_at: { $gte: ?0, $lte: ?1 } } " +
-                    "] } }",
+                    "] } ] } }",
             "{ $unwind: '$areas' }",
             "{ $match: { $or: [ " +
                     "  { 'areas.start_at': { $lte: ?1 }, 'areas.end_at': { $gte: ?0 } }, " +
@@ -245,7 +245,7 @@ public interface TripRepository extends MongoRepository<Trip, ObjectId>, Filtera
                     "} }",
             "{ $sort: { count: -1 } }"
     })
-    List<PerProvinceData> countMembersByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    List<PerProvinceData> countMembersByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 
     @Aggregation(pipeline = {
             "{ $match: { " +

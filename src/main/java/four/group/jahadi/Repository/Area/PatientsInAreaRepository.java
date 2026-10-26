@@ -305,23 +305,17 @@ public interface PatientsInAreaRepository extends MongoRepository<PatientsInArea
     @Aggregation(pipeline = {
             "{ $project: { referrals: 0 } }",
             "{ $match: { created_at: { $gte: ?0, $lte: ?1 } } }",
-            "{ $lookup: { " +
-                    "from: 'trip', " +
-                    "let: { areaId: '$area_id', createdAt: '$created_at' }, " +
-                    "pipeline: [ " +
+            "{ $lookup: { from: 'trip', let: { areaId: '$area_id' }, pipeline: [ " +
+                    "{ $match: { $or: [ { $expr: { $eq: [?2, null] } }, { 'groups_with_access.group_id': ?2 } ] } }, " +
                     "{ $unwind: '$areas' }, " +
-                    "{ $match: { $expr: { $and: [ " +
-                    "{ $eq: ['$areas._id', '$$areaId'] }, " +
-                    "] } } }, " +
+                    "{ $match: { $expr: { $eq: ['$areas._id', '$$areaId'] } } }, " +
                     "{ $project: { state: '$areas.state', _id: 0 } } " +
-                    "], " +
-                    "as: 'areaInfo' " +
-                    "} }",
+                    "], as: 'areaInfo' } }",
             "{ $unwind: { path: '$areaInfo', preserveNullAndEmptyArrays: false } }",
             "{ $group: { _id: '$areaInfo.state', uniquePatients: { $addToSet: '$patient_id' } } }",
             "{ $project: { province: '$_id', count: { $size: '$uniquePatients' }, _id: 0 } }"
     })
-    List<PerProvinceData> countPatientsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate);
+    List<PerProvinceData> countPatientsByStateInDateRange(LocalDateTime startDate, LocalDateTime endDate, ObjectId groupId);
 
     @Query(value = "{ created_at: { $gte: ?0 } }", count = true)
     Long getTotalPatientsCountInLastMonth(LocalDateTime oneMonthAgo);

@@ -88,7 +88,7 @@ class PatientAnswerReportMongoTest {
         template.getCollection("patients_in_area").insertOne(registration);
 
         PatientsAnswersDto group = group(areaId, tripId, groupId);
-        PatientsAnswersDto admin = adminService.answers(moduleId, areaId, tripId);
+        PatientsAnswersDto admin = adminService.answers(moduleId, areaId, tripId, null);
         for (PatientsAnswersDto report : List.of(group, admin)) {
             assertNotNull(report.getRefreshTime());
             assertEquals(3, report.getData().size());
@@ -116,15 +116,15 @@ class PatientAnswerReportMongoTest {
         assertEquals(0, counter(group(otherAreaId, tripId, groupId), "عینک مطالعه", "yes"));
         assertEquals(0, counter(group(outsideAreaId, null, groupId), "عینک مطالعه", "yes"));
         assertEquals(4, counter(group(null, null, otherGroupId), "عینک مطالعه", "yes"));
-        assertEquals(10, counter(adminService.answers(moduleId, null, null), "عینک مطالعه", "yes"));
-        assertEquals(3, counter(adminService.answers(moduleId, null, tripId), "عینک مطالعه", "yes"));
-        assertEquals(1, counter(adminService.answers(moduleId, areaId, tripId), "عینک مطالعه", "yes"));
-        assertEquals(0, counter(adminService.answers(moduleId, otherAreaId, tripId), "عینک مطالعه", "yes"));
+        assertEquals(10, counter(adminService.answers(moduleId, null, null, null), "عینک مطالعه", "yes"));
+        assertEquals(3, counter(adminService.answers(moduleId, null, tripId, null), "عینک مطالعه", "yes"));
+        assertEquals(1, counter(adminService.answers(moduleId, areaId, tripId, null), "عینک مطالعه", "yes"));
+        assertEquals(0, counter(adminService.answers(moduleId, otherAreaId, tripId, null), "عینک مطالعه", "yes"));
     }
 
     @Test
     void modulesWithNoSavedAnswersKeepAllConfiguredOptionsAtZero() {
-        for (PatientsAnswersDto report : List.of(group(areaId, tripId, groupId), adminService.answers(moduleId, areaId, tripId))) {
+        for (PatientsAnswersDto report : List.of(group(areaId, tripId, groupId), adminService.answers(moduleId, areaId, tripId, null))) {
             assertEquals(3, report.getData().size());
             assertNotNull(report.getRefreshTime());
             report.getData().forEach(question -> question.getOptionsDigest().forEach(option -> assertEquals(0, option.getCounter())));

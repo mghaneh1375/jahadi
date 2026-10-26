@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
 import java.util.function.Supplier;
+import org.bson.types.ObjectId;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,13 +33,13 @@ class AdminProvinceMetricsRefreshTest {
             String from = "1405-01-01";
             String to = "1405-07-27";
             List<Supplier<?>> normal = List.of(
-                    () -> service.areasPerProvince(from, to), () -> service.membersPerProvince(from, to),
-                    () -> service.patientsPerProvince(from, to), () -> service.drugsPerProvince(from, to),
-                    () -> service.externalServicesPerProvince(from, to), () -> service.finantialExternalServicesPerProvince(from, to));
+                    () -> service.areasPerProvince(from, to, null), () -> service.membersPerProvince(from, to, null),
+                    () -> service.patientsPerProvince(from, to, null), () -> service.drugsPerProvince(from, to, null),
+                    () -> service.externalServicesPerProvince(from, to, null), () -> service.finantialExternalServicesPerProvince(from, to, null));
             List<Supplier<?>> refresh = List.of(
-                    () -> service.areasPerProvinceForceReload(from, to), () -> service.membersPerProvinceForceReload(from, to),
-                    () -> service.patientsPerProvinceForceReload(from, to), () -> service.drugsPerProvinceForceReload(from, to),
-                    () -> service.externalServicesPerProvinceForceReload(from, to), () -> service.finantialExternalServicesPerProvinceForceReload(from, to));
+                    () -> service.areasPerProvinceForceReload(from, to, null), () -> service.membersPerProvinceForceReload(from, to, null),
+                    () -> service.patientsPerProvinceForceReload(from, to, null), () -> service.drugsPerProvinceForceReload(from, to, null),
+                    () -> service.externalServicesPerProvinceForceReload(from, to, null), () -> service.finantialExternalServicesPerProvinceForceReload(from, to, null));
             for (int metric = 0; metric < normal.size(); metric++) {
                 Object first = normal.get(metric).get();
                 assertSame(first, normal.get(metric).get());
@@ -47,16 +48,46 @@ class AdminProvinceMetricsRefreshTest {
                 assertSame(fresh, normal.get(metric).get());
             }
             TripRepository trips = context.getBean(TripRepository.class);
-            verify(trips, times(2)).countTripsByStateInDateRange(any(), any());
-            verify(trips, times(2)).countMembersByStateInDateRange(any(), any());
-            verify(context.getBean(PatientsInAreaRepository.class), times(2)).countPatientsByStateInDateRange(any(), any());
-            verify(context.getBean(DrugsInAreaRepository.class), times(2)).countDrugsByStateInDateRange(any(), any());
+            verify(trips, times(2)).countTripsByStateInDateRange(any(java.time.LocalDateTime.class), any(java.time.LocalDateTime.class), isNull());
+            verify(trips, times(2)).countMembersByStateInDateRange(any(), any(), isNull());
+            verify(context.getBean(PatientsInAreaRepository.class), times(2)).countPatientsByStateInDateRange(any(), any(), isNull());
+            verify(context.getBean(DrugsInAreaRepository.class), times(2)).countDrugsByStateInDateRange(any(), any(), isNull());
             ExternalReferralRepository services = context.getBean(ExternalReferralRepository.class);
-            verify(services, times(2)).countExternalServicesByStateInDateRange(any(), any());
-            verify(services, times(2)).amountSumExternalServicesByStateInDateRange(any(), any());
-            Object changedRange = service.areasPerProvince(from, "1405-07-28");
+            verify(services, times(2)).countExternalServicesByStateInDateRange(any(), any(), isNull());
+            verify(services, times(2)).amountSumExternalServicesByStateInDateRange(any(), any(), isNull());
+            Object changedRange = service.areasPerProvince(from, "1405-07-28", null);
             assertNotSame(changedRange, normal.get(0).get());
-            verify(trips, times(3)).countTripsByStateInDateRange(any(), any());
+            verify(trips, times(3)).countTripsByStateInDateRange(any(java.time.LocalDateTime.class), any(java.time.LocalDateTime.class), isNull());
+        }
+    }
+
+    @Test
+    void selectedGroupMetricsUseGroupAwareQueriesAndCaches() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            ThresholdService thresholds = mock(ThresholdService.class);
+            when(thresholds.getThreshold(any())).thenReturn(ReportThreshold.builder().criticalValue(3).midValue(5).build());
+            context.getBeanFactory().registerSingleton("thresholds", thresholds);
+            context.register(Config.class);
+            context.refresh();
+            AdminDashboardService service = context.getBean(AdminDashboardService.class);
+            ObjectId group = new ObjectId();
+            String from = "1405-01-01";
+            String to = "1405-07-27";
+
+            service.areasPerProvince(from, to, group);
+            service.membersPerProvince(from, to, group);
+            service.patientsPerProvince(from, to, group);
+            service.drugsPerProvince(from, to, group);
+            service.externalServicesPerProvince(from, to, group);
+            service.finantialExternalServicesPerProvince(from, to, group);
+            service.areasPerProvince(from, to, group);
+
+            verify(context.getBean(TripRepository.class)).countTripsByStateInDateRange(any(), any(), eq(group));
+            verify(context.getBean(TripRepository.class)).countMembersByStateInDateRange(any(), any(), eq(group));
+            verify(context.getBean(PatientsInAreaRepository.class)).countPatientsByStateInDateRange(any(), any(), eq(group));
+            verify(context.getBean(DrugsInAreaRepository.class)).countDrugsByStateInDateRange(any(), any(), eq(group));
+            verify(context.getBean(ExternalReferralRepository.class)).countExternalServicesByStateInDateRange(any(), any(), eq(group));
+            verify(context.getBean(ExternalReferralRepository.class)).amountSumExternalServicesByStateInDateRange(any(), any(), eq(group));
         }
     }
 

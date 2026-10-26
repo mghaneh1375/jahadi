@@ -60,7 +60,7 @@ class AdminMembersReportRepositoryTest {
                 user("MALE", "1360/01/01", "مدیر", 9).append("accesses", Collections.singletonList("ADMIN")),
                 user("FEMALE", "1360/01/01", "گروه", 9).append("accesses", Collections.singletonList("GROUP")));
 
-        GroupMembersReport report = repository.membersReport(now);
+        GroupMembersReport report = repository.membersReport(now, null);
         assertEquals(3, report.getMembers());
         assertEquals(1L, report.getMenMembers());
         assertEquals(1L, report.getWomenMembers());
@@ -89,7 +89,7 @@ class AdminMembersReportRepositoryTest {
         insertTrip(area(Collections.singletonList(volunteer.getObjectId("_id")), now.minusDays(1), now.plusDays(1)),
                 area(Collections.singletonList(pastOnly.getObjectId("_id")), now.plusDays(1), now.plusDays(2)));
 
-        GroupMembersReport report = repository.membersReport(now);
+        GroupMembersReport report = repository.membersReport(now, null);
         assertEquals(2, report.getMembers());
         assertEquals(1L, report.getMembersInTrip());
         JsonNode buckets = mapper.valueToTree(report.getGroupStatisticsResult()).get("byTripBucket");
@@ -101,7 +101,7 @@ class AdminMembersReportRepositoryTest {
     void invalidOrMissingBirthDatesDoNotRemoveVolunteersFromOtherCharts() {
         insertUsers(user("MALE", "invalid", "پزشکی", "invalid"),
                 user("FEMALE", "", "", 101), user(null, null, null, -2));
-        GroupMembersReport report = repository.membersReport(now);
+        GroupMembersReport report = repository.membersReport(now, null);
         JsonNode charts = mapper.valueToTree(report.getGroupStatisticsResult());
         assertEquals(3, report.getMembers());
         assertTrue(charts.get("byBirthDecade").isEmpty());
@@ -112,7 +112,7 @@ class AdminMembersReportRepositoryTest {
 
     @Test
     void emptyDatabaseReturnsZeroCountsAndEmptyCharts() {
-        GroupMembersReport report = repository.membersReport(now);
+        GroupMembersReport report = repository.membersReport(now, null);
         assertEquals(0, report.getMembers());
         assertEquals(0L, report.getMenMembers());
         assertEquals(0L, report.getWomenMembers());
@@ -121,6 +121,26 @@ class AdminMembersReportRepositoryTest {
         assertTrue(charts.get("byFieldOfStudy").isEmpty());
         assertTrue(charts.get("byBirthDecade").isEmpty());
         assertTrue(charts.get("byTripBucket").isEmpty());
+    }
+
+    @Test
+    void selectedGroupScopesAccountsAndAttendanceToThatGroupsTrips() {
+        ObjectId firstGroup = new ObjectId();
+        ObjectId secondGroup = new ObjectId();
+        Document firstUser = user("MALE", "1370/01/01", "پزشکی", 0).append("group_id", firstGroup);
+        Document secondUser = user("FEMALE", "1380/01/01", "پرستاری", 0).append("group_id", secondGroup);
+        insertUsers(firstUser, secondUser);
+        insertTrip(firstGroup, area(List.of(firstUser.getObjectId("_id"), secondUser.getObjectId("_id")), now.minusDays(1), now.plusDays(1)));
+        insertTrip(secondGroup, area(List.of(firstUser.getObjectId("_id"), secondUser.getObjectId("_id")), now.minusDays(1), now.plusDays(1)));
+
+        GroupMembersReport report = repository.membersReport(now, firstGroup);
+        assertEquals(1, report.getMembers());
+        assertEquals(1L, report.getMenMembers());
+        assertEquals(0L, report.getWomenMembers());
+        assertEquals(1L, report.getMembersInTrip());
+        JsonNode charts = mapper.valueToTree(report.getGroupStatisticsResult());
+        assertEquals(1, sum(charts.get("byFieldOfStudy")));
+        assertEquals(1, sum(charts.get("byTripBucket")));
     }
 
     private Document user(String sex, String birthday, String field, Object oldTrips) {
@@ -133,8 +153,12 @@ class AdminMembersReportRepositoryTest {
     }
 
     private void insertTrip(Document... areas) {
+        insertTrip(new ObjectId(), areas);
+    }
+
+    private void insertTrip(ObjectId groupId, Document... areas) {
         template.getCollection("trip").insertOne(new Document("_id", new ObjectId()).append("areas", Arrays.asList(areas))
-                .append("groups_with_access", Collections.singletonList(new Document("group_id", new ObjectId()))));
+                .append("groups_with_access", Collections.singletonList(new Document("group_id", groupId))));
     }
 
     private Document area(List<ObjectId> members, LocalDateTime start, LocalDateTime end) {

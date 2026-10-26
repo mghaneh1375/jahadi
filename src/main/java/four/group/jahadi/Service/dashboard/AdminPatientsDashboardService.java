@@ -25,27 +25,27 @@ public class AdminPatientsDashboardService {
     private final AdminPatientsReportRepository repository;
     private final ModuleRepository moduleRepository;
 
-    public List<AreaStat> filterOptions() {
-        return repository.filterOptions();
+    public List<AreaStat> filterOptions(ObjectId groupId) {
+        return repository.filterOptions(groupId);
     }
 
-    @Cacheable(value = "admin-patients-stat", key = "#moduleId + '_' + #areaId + '_' + #tripId")
-    public PatientStats statistics(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
-        PatientStats result = repository.statistics(moduleId, areaId, tripId);
+    @Cacheable(value = "admin-patients-stat", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #moduleId + '_' + #areaId + '_' + #tripId")
+    public PatientStats statistics(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
+        PatientStats result = repository.statistics(moduleId, areaId, tripId, groupId);
         result.setRefreshAt(LocalDateTime.now());
         return result;
     }
 
-    @CachePut(value = "admin-patients-stat", key = "#moduleId + '_' + #areaId + '_' + #tripId")
-    public PatientStats statisticsForceReload(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
-        return statistics(moduleId, areaId, tripId);
+    @CachePut(value = "admin-patients-stat", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #moduleId + '_' + #areaId + '_' + #tripId")
+    public PatientStats statisticsForceReload(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
+        return statistics(moduleId, areaId, tripId, groupId);
     }
 
-    @Cacheable(value = "admin-patients-answers", key = "#moduleId + '_' + #areaId + '_' + #tripId")
-    public PatientsAnswersDto answers(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
+    @Cacheable(value = "admin-patients-answers", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #moduleId + '_' + #areaId + '_' + #tripId")
+    public PatientsAnswersDto answers(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
         Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
         Map<ObjectId, GroupDashboardService.QuestionDigest> questions = PatientAnswerQuestionCollector.collect(module);
-        for (Document count : repository.answerCounts(moduleId, areaId, tripId, questions.keySet())) {
+        for (Document count : repository.answerCounts(moduleId, areaId, tripId, groupId, questions.keySet())) {
             GroupDashboardService.QuestionDigest question = questions.get(count.getObjectId("questionId"));
             if (question == null || count.get("answer") == null) continue;
             for (GroupDashboardService.OptionDigest option : question.getOptionsDigest()) {
@@ -57,8 +57,8 @@ public class AdminPatientsDashboardService {
         return PatientsAnswersDto.builder().data(new ArrayList<>(questions.values())).refreshTime(LocalDateTime.now()).build();
     }
 
-    @CachePut(value = "admin-patients-answers", key = "#moduleId + '_' + #areaId + '_' + #tripId")
-    public PatientsAnswersDto answersForceReload(ObjectId moduleId, ObjectId areaId, ObjectId tripId) {
-        return answers(moduleId, areaId, tripId);
+    @CachePut(value = "admin-patients-answers", key = "(#groupId == null ? 'all' : #groupId.toString()) + '_' + #moduleId + '_' + #areaId + '_' + #tripId")
+    public PatientsAnswersDto answersForceReload(ObjectId moduleId, ObjectId areaId, ObjectId tripId, ObjectId groupId) {
+        return answers(moduleId, areaId, tripId, groupId);
     }
 }

@@ -26,6 +26,8 @@ class AdminPatientsReportRepositoryTest {
     private AdminPatientsReportRepository repository;
     private final ObjectId trip = new ObjectId();
     private final ObjectId otherTrip = new ObjectId();
+    private final ObjectId group = new ObjectId();
+    private final ObjectId otherGroup = new ObjectId();
     private final ObjectId area = new ObjectId();
     private final ObjectId otherArea = new ObjectId();
     private final ObjectId module = new ObjectId();
@@ -37,8 +39,8 @@ class AdminPatientsReportRepositoryTest {
         client = MongoClients.create(System.getProperty("patients.report.mongoUri"));
         template = new MongoTemplate(client, "admin_patients_test_" + UUID.randomUUID().toString().replace("-", ""));
         repository = new AdminPatientsReportRepository(template);
-        insertTrip(trip, area, "اردو_اول");
-        insertTrip(otherTrip, otherArea, "اردو_دوم");
+        insertTrip(trip, area, group, "اردو_اول");
+        insertTrip(otherTrip, otherArea, otherGroup, "اردو_دوم");
     }
 
     @AfterEach
@@ -55,7 +57,7 @@ class AdminPatientsReportRepositoryTest {
         register(male, area, referral(module));
         register(male, otherArea, referral(module));
         register(female, area);
-        PatientStats stats = repository.statistics(null, null, null);
+        PatientStats stats = repository.statistics(null, null, null, null);
         assertEquals(3L, stats.getTotal());
         assertEquals(1L, stats.getMale());
         assertEquals(1L, stats.getFemale());
@@ -73,18 +75,18 @@ class AdminPatientsReportRepositoryTest {
         register(screeningOnly, area);
         register(outside, otherArea, referral(otherModule));
         register(new ObjectId(), area, referral(module)); // Missing patient identities never inflate the cards.
-        assertEquals(2L, repository.statistics(null, null, trip).getTotal());
-        assertEquals(2L, repository.statistics(null, null, otherTrip).getTotal());
-        assertEquals(2L, repository.statistics(null, area, null).getTotal());
-        assertEquals(1L, repository.statistics(module, area, trip).getTotal());
-        assertEquals(1L, repository.statistics(module, null, null).getTotal());
-        assertEquals(2L, repository.statistics(otherModule, null, null).getTotal());
-        assertEquals(0L, repository.statistics(module, otherArea, trip).getTotal());
+        assertEquals(2L, repository.statistics(null, null, trip, null).getTotal());
+        assertEquals(2L, repository.statistics(null, null, otherTrip, null).getTotal());
+        assertEquals(2L, repository.statistics(null, area, null, null).getTotal());
+        assertEquals(1L, repository.statistics(module, area, trip, null).getTotal());
+        assertEquals(1L, repository.statistics(module, null, null, null).getTotal());
+        assertEquals(2L, repository.statistics(otherModule, null, null, null).getTotal());
+        assertEquals(0L, repository.statistics(module, otherArea, trip, null).getTotal());
     }
 
     @Test
     void filterMetadataUsesRealTripAreaAndModuleDefinitionIdsAcrossGroups() {
-        List<AreaStat> options = repository.filterOptions();
+        List<AreaStat> options = repository.filterOptions(null);
         assertEquals(2, options.size());
         AreaStat first = options.stream().filter(option -> area.equals(option.getId())).findFirst().orElseThrow();
         assertEquals(trip, first.getTripId());
@@ -100,32 +102,49 @@ class AdminPatientsReportRepositoryTest {
         register(shared, area, referral(module, "yes", "yes"), referral(otherModule, "no"));
         register(shared, otherArea, referral(module, "no"));
         register(new ObjectId(), area, referral(module, "yes"));
-        List<Document> all = repository.answerCounts(module, null, null, Set.of(question));
+        List<Document> all = repository.answerCounts(module, null, null, null, Set.of(question));
         assertEquals(2, answerCount(all, "yes"));
         assertEquals(1, answerCount(all, "no"));
-        List<Document> filtered = repository.answerCounts(module, area, trip, Set.of(question));
+        List<Document> filtered = repository.answerCounts(module, area, trip, null, Set.of(question));
         assertEquals(2, answerCount(filtered, "yes"));
         assertEquals(0, answerCount(filtered, "no"));
-        assertTrue(repository.answerCounts(module, otherArea, trip, Set.of(question)).isEmpty());
-        assertTrue(repository.answerCounts(module, null, null, Set.of(new ObjectId())).isEmpty());
-        assertTrue(repository.answerCounts(module, null, null, Set.of()).isEmpty());
+        assertTrue(repository.answerCounts(module, otherArea, trip, null, Set.of(question)).isEmpty());
+        assertTrue(repository.answerCounts(module, null, null, null, Set.of(new ObjectId())).isEmpty());
+        assertTrue(repository.answerCounts(module, null, null, null, Set.of()).isEmpty());
     }
 
     @Test
     void emptyOrUnmatchedReportsReturnZeroCounts() {
-        PatientStats empty = repository.statistics(null, null, null);
+        PatientStats empty = repository.statistics(null, null, null, null);
         assertEquals(0L, empty.getTotal());
         assertEquals(0L, empty.getMale());
         assertEquals(0L, empty.getFemale());
         assertEquals(0L, empty.getChild());
         assertEquals(0L, empty.getAdult());
-        assertEquals(0L, repository.statistics(module, area, trip).getTotal());
+        assertEquals(0L, repository.statistics(module, area, trip, null).getTotal());
     }
 
-    private void insertTrip(ObjectId tripId, ObjectId areaId, String name) {
+    @Test
+    void selectedGroupScopesTotalsFilterMetadataAndAnswers() {
+        ObjectId firstPatient = patient("MALE", "ADULT");
+        ObjectId secondPatient = patient("FEMALE", "CHILD");
+        register(firstPatient, area, referral(module, "yes", "yes"));
+        register(secondPatient, otherArea, referral(module, "no"));
+
+        PatientStats stats = repository.statistics(null, null, null, group);
+        assertEquals(1L, stats.getTotal());
+        assertEquals(1L, stats.getMale());
+        assertEquals(0L, stats.getFemale());
+        assertEquals(List.of(area), repository.filterOptions(group).stream().map(AreaStat::getId).collect(java.util.stream.Collectors.toList()));
+        List<Document> answers = repository.answerCounts(module, null, null, group, Set.of(question));
+        assertEquals(2, answerCount(answers, "yes"));
+        assertEquals(0, answerCount(answers, "no"));
+    }
+
+    private void insertTrip(ObjectId tripId, ObjectId areaId, ObjectId groupId, String name) {
         Document assignment = new Document("_id", new ObjectId()).append("module_id", module).append("module_name", "بخش_نمونه");
         template.getCollection("trip").insertOne(new Document("_id", tripId).append("name", name)
-                .append("groups_with_access", List.of(new Document("group_id", new ObjectId()), new Document("group_id", new ObjectId())))
+                .append("groups_with_access", List.of(new Document("group_id", groupId)))
                 .append("areas", List.of(new Document("_id", areaId).append("name", "منطقه_مشترک").append("modules", List.of(assignment)))));
     }
 
