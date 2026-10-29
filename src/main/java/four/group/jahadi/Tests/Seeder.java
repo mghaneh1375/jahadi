@@ -3,6 +3,7 @@ package four.group.jahadi.Tests;
 import four.group.jahadi.Models.Drug;
 import four.group.jahadi.Repository.DrugRepository;
 import four.group.jahadi.Repository.ModuleRepository;
+import four.group.jahadi.Service.Area.DentalService;
 import four.group.jahadi.Tests.Modules.ModuleSeeder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
 public class Seeder {
     private final ModuleRepository moduleRepository;
     private final DrugRepository drugRepository;
+    private final DentalService dentalService;
 
     public void addCodeToDrugs() {
         Random random = new Random();
@@ -30,6 +32,7 @@ public class Seeder {
 
     public void moduleSeeder() {
         ModuleSeeder.seed(moduleRepository);
+        dentalService.setup();
     }
 
 }

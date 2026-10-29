@@ -50,7 +50,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
             "/api/user/forgetPassword",
             "/api/user/resetPassword",
             "/api/drug/removeRedundants",
-            "/api/signup/**"
+            "/api/signup/**",
+            "/api/admin/command/**"
     };
 
     @Override

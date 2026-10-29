@@ -162,6 +162,8 @@ public class ModuleServiceInArea {
                                             Collections.singletonList(AccessInModuleArea.SECRETARY)
             );
 
+            moduleInArea.setKind(areaModules.stream().filter(m -> m.getId().equals(moduleInArea.getModuleId()))
+                    .findFirst().map(Module::getKind).orElse("DYNAMIC"));
             output.add(moduleInArea);
         });
 
@@ -253,7 +255,7 @@ public class ModuleServiceInArea {
         foundArea.getModules()
                 .stream()
                 .map(ModuleInArea::getModuleTabName)
-                .distinct().forEach(s -> tabs.put(s, tabIcons.getOrDefault(s, "")));
+                .distinct().forEach(s -> tabs.put(s, "دندانپزشکی".equals(s) ? "icon-doctor-1" : tabIcons.getOrDefault(s, "")));
 
         return ResponseEntity.ok(tabs);
     }

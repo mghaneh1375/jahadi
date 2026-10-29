@@ -303,6 +303,34 @@ These observations were not changed as part of the documentation task:
 - Verify meaningful behavior for the actual change: ownership/assignment checks, registration in the correct area, question/answer round trips, dates, and relevant report output. Documentation-only changes need file/reference checks.
 - Keep durable discoveries here, distinguishing user intent from observed implementation and unresolved findings. Recheck versions and deployment details instead of treating this dated snapshot as permanent fact.
 
+
+## Dedicated dental module (2026-10-28)
+
+- User-approved direction: a static dental workflow with an original shaded SVG tooth chart, replacing the earlier true-3D proposal. One area dental assignment covers screening, examination, and treatment; adult and primary dentitions are supported, mixed dentition is deferred. Checkbox consent replaces fingerprint capture.
+- `DENTAL.md` documents activation, APIs, storage, authorization, and validation. `POST /api/admin/module/setupDental` explicitly installs the idempotent definition; it is not run automatically. Area configuration, staff assignments, referral and reception remain standard. Do not rerun legacy destructive seeders for activation.
+- `DentalService` stores versioned clinical documents in `dental_record`, and authenticated JPEG/PNG image blobs separately in `dental_image`. Image storage deliberately uses MongoDB rather than the legacy public static upload directory. Backup both collections. Responsible staff/area owners manage clinical data; secretaries can view the shared-queue dashboard but cannot read clinical data or images.
+- The frontend dispatches by module `kind` (`DYNAMIC` by default, `DENTAL` for dentistry), and uses the existing prescription/internal referral UI and standard external-referral submodule. The shared queue dashboard is separate from clinical tabs and reports completed actions by original recording clinician.
+- No live data, deployment, paid assets, fingerprint integration, mixed dentition, or imaging-device integration was used. Consent PDF uses the existing PHP/mPDF infrastructure.
+
+- Validation: full disposable-MongoDB backend suite passed 364 tests with no failures/errors/skips. The full frontend suite passed 63 checks; three additional Persian/Arabic digit and invalid-Jalali-date checks passed separately. The isolated frontend production build and synthetic Chrome desktop/mobile/action/dashboard checks passed. A synthetic one-page Persian consent PDF was generated using the installed PHP/mPDF runtime. Existing application warnings remain.
+
+## Whole-mouth dental action confirmation (2026-10-28)
+
+- User clarification after testing: preserve the PDF's whole-mouth rule for scaling and fluoride; do not introduce per-tooth scaling. Both still save `tooth: null`, and backend validation rejects a tooth-specific target for either action.
+- The dental treatment form now displays a Persian warning that tooth selection does not limit these actions, labels the save button with its whole-mouth scope, and uses the existing shared confirmation dialog before saving either a new or edited whole-mouth action. Cancel saves nothing; failures retain the dialog and form for retry. Single-tooth treatments still save directly.
+
+## Single dental dashboard (2026-10-28)
+
+- User requested one dental dashboard: the dental sidebar links directly to `/dental-dashboard?areaId=…&moduleId=…`. Old `/module?<moduleId>?<tab>` dental URLs resolve module `kind` through the current area's tab assignments and replace-navigate to that dashboard. Other dynamic modules retain their existing queue screen.
+- The dashboard uses the existing frontend `CustomTable` for clinician totals and both patient queues. Existing reception/cancellation operations are available there, with duplicate-submit protection and a dashboard refresh after success.
+- Dental dashboard date controls and frontend date query parameters were removed at the user's request. The backend's optional date query contract remains available for compatibility; this UI requests unfiltered data. No backend clinical workflow or saved records changed.
+
+- Dashboard follow-ups: remove manual refresh/back buttons and hide patient-record links in the waiting queue; received rows retain their record links. Reception/cancellation automatically reloads the dashboard. The legacy registration `turn` field has no assignment path in current source, so the response now includes computed `queuePosition`, numbered independently within waiting/received lists after sorting by latest dental referral time (registration time fallback, patient ID tie-break). Positions are display order, not persisted ticket numbers; no stored patient data is rewritten.
+
+- Validation for the dashboard consolidation/queue-position update: eight focused frontend checks and thirteen dental backend checks passed (MongoDB disposable/synthetic). The isolated production build passed with source maps disabled for verification resource usage. Chrome verified legacy redirect, three actual shared tables, populated queue positions, omitted date/back/refresh controls and waiting-row record links, desktop reception, and mobile cancellation/received-row record links with every API request intercepted. Broader frontend runs hit timeouts in existing admin dashboard tests and were stopped; no full frontend-suite pass is claimed for this update. No deployment or live patient data was used.
+
+- Dental presentation preference: center the shared saved-action table cells in examination/imaging and treatment tabs; keep treatment submit/clear controls next to one another on a single row, scoped to the dental component.
+
 ## Automatic reception age classification (2026-10-30)
 
 - Latest user rule: patients under 12 are `CHILD`; they become `ADULT` when today reaches `birthDate.toLocalDate().plusYears(12)`, using today's date in Asia/Tehran. Classification uses the stored Gregorian date directly, with no Persian conversion. This supersedes the earlier Persian-calendar cutoff. Java `LocalDate.plusYears` resolves a February 29 anniversary to February 28 when the target year is not leap. No bulk migration or scheduled aging was requested.

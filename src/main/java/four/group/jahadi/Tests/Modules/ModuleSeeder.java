@@ -2,6 +2,7 @@ package four.group.jahadi.Tests.Modules;
 
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Repository.ModuleRepository;
+import four.group.jahadi.Service.Area.DentalService;
 import four.group.jahadi.Tests.Modules.SubModules.ParaClinic;
 import org.bson.types.ObjectId;
 
