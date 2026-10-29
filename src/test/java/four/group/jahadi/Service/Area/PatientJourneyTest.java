@@ -1,0 +1,140 @@
+package four.group.jahadi.Service.Area;
+
+import four.group.jahadi.DTO.Patient.PatientJourneyRow;
+import four.group.jahadi.Exception.NotAccessException;
+import four.group.jahadi.Models.*;
+import four.group.jahadi.Models.Module;
+import four.group.jahadi.Models.Area.*;
+import four.group.jahadi.Repository.*;
+import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
+import four.group.jahadi.Service.Area.pdfExport.PhpPdfConverter;
+import org.bson.types.ObjectId;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.time.LocalDateTime;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PatientJourneyTest {
+    ObjectId user = new ObjectId(), areaId = new ObjectId(), patientId = new ObjectId(), moduleId = new ObjectId(), subId = new ObjectId();
+    TripRepository trips = mock(TripRepository.class);
+    PatientsInAreaRepository registrations = mock(PatientsInAreaRepository.class);
+    ModuleRepository modules = mock(ModuleRepository.class);
+    UserRepository users = mock(UserRepository.class);
+    PatientRepository patients = mock(PatientRepository.class);
+    PhpPdfConverter converter = mock(PhpPdfConverter.class);
+    PatientJourneyService service = new PatientJourneyService(trips, registrations, modules, users, patients, converter);
+    Area area;
+    Trip trip;
+    PatientsInArea registration;
+    @BeforeEach void setup() {
+        area = Area.builder().id(areaId).name("منطقه آزمایشی").ownerId(new ObjectId())
+                .startAt(LocalDateTime.now().minusDays(1)).endAt(LocalDateTime.now().plusDays(1)).build();
+        trip = Trip.builder().name("اردوی آزمایشی").areas(List.of(area)).startAt(area.getStartAt()).endAt(area.getEndAt()).build();
+        when(trips.findByAreaId(areaId)).thenReturn(Optional.of(trip));
+        registration = PatientsInArea.builder().referrals(new ArrayList<>()).build();
+        when(registrations.findByAreaIdAndPatientId(areaId, patientId)).thenReturn(Optional.of(registration));
+        when(modules.findAllById(any())).thenReturn(Collections.emptyList());
+        when(users.findAllById(any())).thenReturn(Collections.emptyList());
+    }
+    void duty(String role) {
+        if (!role.equals("owner")) area.setMembers(List.of(user));
+        switch(role) {
+            case "owner": area.setOwnerId(user); break;
+            case "doctor": area.setModules(List.of(ModuleInArea.builder().members(List.of(user)).build())); break;
+            case "secretary": area.setModules(List.of(ModuleInArea.builder().secretaries(List.of(user)).build())); break;
+            case "dispatcher": area.setDispatchers(List.of(user)); break;
+            case "trainer": area.setTrainers(List.of(user)); break;
+            case "insurance": area.setInsurancers(List.of(user)); break;
+            case "pharmacy": area.setPharmacyManagers(List.of(user)); break;
+            case "equipment": area.setEquipmentManagers(List.of(user)); break;
+            case "lab": area.setLaboratoryManager(List.of(user)); break;
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"owner","doctor","secretary","dispatcher","trainer","insurance","pharmacy","equipment","lab"})
+    void currentDutyCanRead(String role) { duty(role); assertTrue(service.journey(user,null,areaId,patientId).isEmpty()); }
+    @ParameterizedTest @ValueSource(strings={"doctor","secretary","dispatcher","trainer","insurance","pharmacy","equipment","lab"})
+    void pastTripRejectsDutyAndPdfBeforeReadingPatient(String role) {
+        duty(role); trip.setEndAt(LocalDateTime.now().minusSeconds(1));
+        assertThrows(NotAccessException.class, () -> service.journey(user,null,areaId,patientId));
+        assertThrows(NotAccessException.class, () -> service.pdf(user,null,areaId,patientId));
+        verifyNoInteractions(registrations, patients, converter);
+    }
+    @Test void memberWithoutSpecificDutyCanReadDuringActivePeriod() {
+        area.setMembers(List.of(user));
+        assertTrue(service.journey(user,null,areaId,patientId).isEmpty());
+        trip.setEndAt(LocalDateTime.now().minusSeconds(1));
+        assertThrows(NotAccessException.class, () -> service.journey(user,null,areaId,patientId));
+    }
+    @Test void nonMembersAndOtherGroupsAreDenied() {
+        area.setMembers(List.of(new ObjectId()));
+        assertThrows(NotAccessException.class, () -> service.journey(user,new ObjectId(),areaId,patientId));
+        area.setMembers(null);
+        assertThrows(NotAccessException.class, () -> service.journey(user,null,areaId,patientId));
+    }
+    @Test void historicalOwnerAndAuthorizedGroupCanRead() {
+        trip.setEndAt(LocalDateTime.now().minusDays(1)); area.setEndAt(trip.getEndAt()); duty("owner");
+        assertTrue(service.journey(user,null,areaId,patientId).isEmpty());
+        ObjectId group = new ObjectId(); trip.setGroupsWithAccess(List.of(GroupAccess.builder().groupId(group).writeAccess(false).build()));
+        assertTrue(service.journey(new ObjectId(),group,areaId,patientId).isEmpty());
+    }
+    @Test void areaEndAndFutureDatesDenyDuty() {
+        duty("trainer"); area.setEndAt(LocalDateTime.now().minusSeconds(1));
+        assertThrows(NotAccessException.class, () -> service.journey(user,null,areaId,patientId));
+        area.setEndAt(LocalDateTime.now().plusDays(1)); trip.setStartAt(LocalDateTime.now().plusHours(1));
+        assertThrows(NotAccessException.class, () -> service.journey(user,null,areaId,patientId));
+    }
+    @Test void rowsUseEarliestFormAndKeepRepeatedVisitsAndMissingDefinitions() {
+        duty("owner");
+        PatientForm early = (PatientForm) PatientForm.builder().subModuleId(subId).doctorId(user).build().createId();
+        PatientForm late = (PatientForm) PatientForm.builder().subModuleId(subId).doctorId(new ObjectId()).build().createId();
+        PatientForm undated = PatientForm.builder().subModuleId(subId).build();
+        PatientReferral first = (PatientReferral) PatientReferral.builder().moduleId(moduleId).receptedAt(LocalDateTime.now().minusHours(1))
+                .forms(List.of(undated,late,early)).build().createId();
+        PatientReferral received = (PatientReferral) PatientReferral.builder().moduleId(moduleId).recepted(true).receptedAt(LocalDateTime.now()).build().createId();
+        PatientReferral pending = PatientReferral.builder().moduleId(moduleId).build();
+        PatientForm other = (PatientForm) PatientForm.builder().subModuleId(new ObjectId()).build().createId();
+        PatientReferral noReception = (PatientReferral) PatientReferral.builder().moduleId(moduleId).forms(List.of(other)).build().createId();
+        registration.setReferrals(List.of(first,received,pending,noReception));
+        Module module = (Module) Module.builder().name("پزشکی").subModules(List.of(SubModule.builder().id(subId).name("فرم").build())).build().createId();
+        module.setId(moduleId);
+        when(modules.findAllById(any())).thenReturn(List.of(module));
+        User doctor = User.builder().name("پزشک آزمایشی").build(); doctor.setId(user);
+        when(users.findAllById(any())).thenReturn(List.of(doctor));
+        List<PatientJourneyRow> rows = service.journey(user,null,areaId,patientId);
+        assertEquals(3,rows.size()); assertNull(rows.get(0).getFillFormAt());
+        assertEquals(early.getCreatedAt(),rows.get(1).getFillFormAt());
+        assertEquals(user.toHexString(),rows.get(1).getDoctorId());
+        assertEquals("پزشک آزمایشی",rows.get(1).getDoctorName());
+        assertNull(rows.get(2).getReceptionAt()); assertEquals("نامشخص",rows.get(2).getSubModuleName());
+        when(modules.findAllById(any())).thenReturn(Collections.emptyList());
+        assertEquals("نامشخص",service.journey(user,null,areaId,patientId).get(0).getModuleName());
+    }
+    @Test void pdfUsesEscapedSameRowsAndPatientHeader() {
+        duty("owner"); Patient patient = Patient.builder().name("<script> & بیمار").patientNo("TEST").build();
+        when(patients.findById(patientId)).thenReturn(Optional.of(patient));
+        when(converter.convertHtmlToPdf(any())).thenAnswer(call -> {
+            String html = call.getArgument(0);
+            assertTrue(html.contains("&lt;script&gt; &amp;")); assertFalse(html.contains("<script>"));
+            assertTrue(html.contains("TEST")); assertTrue(html.contains("{PAGENO}"));
+            assertTrue(html.contains("مراجعه‌ای ثبت نشده است"));
+            return new byte[]{1};
+        });
+        assertArrayEquals(new byte[]{1},service.pdf(user,null,areaId,patientId));
+    }
+    @Test void multipagePdfTemplateContainsEveryRowInOrder() throws Exception {
+        List<PatientJourneyRow> rows = new ArrayList<>();
+        for (int i = 0; i < 160; i++) rows.add(PatientJourneyRow.builder()
+                .moduleName("پزشکی آزمایشی " + i).subModuleName("زیرماژول آزمایشی")
+                .doctorName("پزشک آزمایشی").receptionAt(LocalDateTime.of(2026,10,20,10,30))
+                .fillFormAt(LocalDateTime.of(2026,10,20,10,45)).build());
+        String html = PatientJourneyService.html(Patient.builder().name("بیمار آزمایشی").patientNo("SYNTHETIC").build(), "اردوی آزمایشی", "منطقه آزمایشی", rows);
+        assertTrue(html.indexOf("پزشکی آزمایشی 0") < html.indexOf("پزشکی آزمایشی 159"));
+        assertTrue(html.contains("<thead>"));
+        String preview = System.getProperty("journey.previewHtml");
+        if (preview != null) java.nio.file.Files.writeString(java.nio.file.Path.of(preview), html);
+    }
+
+}
