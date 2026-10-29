@@ -276,7 +276,10 @@ class GroupDeletionMongoTest {
             PersonalSignUpData dto = new PersonalSignUpData();
             dto.setName("New volunteer"); dto.setNid(nid); dto.setPhone(phone); dto.setPassword("test-password");
             dto.setToken("synthetic-activation-token");
+            Group destination = groups.save(Group.builder().name("Active destination").code(654321).build());
+            dto.setGroupCode(destination.getCode());
             signup.newSignUp(dto);
+            assertEquals(destination.getId(), users.findByNID(nid).orElseThrow().getGroupId());
         }
         User replacement = users.findByNID(nid).orElseThrow();
         assertNotEquals(owner.getId(), replacement.getId()); assertNull(replacement.getRemoveAt());

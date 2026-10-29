@@ -62,6 +62,7 @@ public class PersonalSignUpData {
     @JsonDeserialize(using = PersianNumberDeserializer.class)
     private String nearbyPhone;
 
+    @NotNull(message = "لطفا کد گروه را وارد نمایید")
     private Integer groupCode;
 
     @Size(min = 6, max = 50)

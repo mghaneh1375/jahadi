@@ -292,17 +292,13 @@ public class UserService extends AbstractService<User, SignUpData> {
     }
 
     public ResponseEntity<String> signUp(SignUpData dto) {
-        Group group = null;
-        if (dto.getGroupCode() != null)
-            group = groupRepository.findByCode(dto.getGroupCode()).orElseThrow(InvalidCodeException::new);
+        Group group = groupRepository.findByCode(dto.getGroupCode()).orElseThrow(InvalidCodeException::new);
 
         Activation activation = activationRepository.findByPhone(dto.getPhone()).orElseThrow(NotAccessException::new);
         User user = activation.getUser();
 
-        if (group != null) {
-            user.setGroupId(group.getId());
-            user.setGroupName(group.getName());
-        }
+        user.setGroupId(group.getId());
+        user.setGroupName(group.getName());
 
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
         user.setStatus(AccountStatus.PENDING);
@@ -340,9 +336,7 @@ public class UserService extends AbstractService<User, SignUpData> {
         if (userRepository.countByPhone(dto.getPhone()) > 0)
             throw new InvalidFieldsException("شماره همراه وارد شده در سامانه موجود است");
 
-        Group group = null;
-        if (dto.getGroupCode() != null)
-            group = groupRepository.findByCode(dto.getGroupCode()).orElseThrow(InvalidCodeException::new);
+        Group group = groupRepository.findByCode(dto.getGroupCode()).orElseThrow(InvalidCodeException::new);
 
         User user = new User();
         user.setName(dto.getName());
@@ -360,10 +354,8 @@ public class UserService extends AbstractService<User, SignUpData> {
         }});
         user.setStatus(AccountStatus.PENDING);
 
-        if (group != null) {
-            user.setGroupId(group.getId());
-            user.setGroupName(group.getName());
-        }
+        user.setGroupId(group.getId());
+        user.setGroupName(group.getName());
 
         user.setNearbyName(dto.getNearbyName());
         user.setNearbyPhone(dto.getNearbyPhone());

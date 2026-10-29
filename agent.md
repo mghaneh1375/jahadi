@@ -274,6 +274,12 @@ The backend root contains `generate_pdf.php`, `composer.json`, fonts, and an ins
 - `GroupService.statisticData` skips absent/unconfigured areas, deduplicates usable area IDs, and treats missing referral costs as zero. `TripService.inProgressTripsForGroupAccess` retains available area data when referenced owners/groups are missing. Project trip digests tolerate absent areas. These changes preserve the existing statistics response contract and ADMIN URL authorization.
 - Validation: 19 focused frontend checks for group deletion/details/owner/history behavior and the full **308-test backend suite** passed with no backend failures/errors/skips, including direct coverage for project trips without areas and isolated MongoDB workflows. The frontend production build passed with existing warnings using `/tmp/asar-admin-group-eye-build`; the served build was not changed. No live records were queried.
 
+## Individual signup requires a group code (2026-10-29)
+
+- User intent: a group code is mandatory for individual signup. Both `POST /api/signup/personalSignUp` and the legacy `POST /api/user/signUp` require `groupCode` through DTO `@NotNull` constraints enforced by controller `@Valid`. Per the user's preference, services rely on this validation and do not duplicate the null check. A successful registration always resolves the existing undeleted group by code and saves its ID/name on the new volunteer. Existing activation, uniqueness, and invalid/archived-code checks remain in place.
+- The frontend individual signup uses `individualPersonalInfoValidationSchema`, extending the shared personal-information schema with a required six-digit group code, and marks the existing shared input as required. Group creation still uses `personalInfoValidationSchema` without an invitation code. Group code allocation and existing backend signup format validation use six digits.
+- Validation: 24 focused backend checks passed (seven new signup checks and 17 group-deletion/re-registration MongoDB checks), with zero failures/errors/skips, using the disposable localhost MongoDB runner. Ten frontend schema checks passed, including missing/blank/invalid codes, valid codes, and group creation without a code. No production build or deployment was performed.
+
 ## Review findings to revisit
 
 These observations were not changed as part of the documentation task:
