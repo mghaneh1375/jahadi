@@ -42,6 +42,9 @@ public class ModuleInArea {
     @Field("module_name")
     private String moduleName;
 
+    @Transient
+    private String kind;
+
     @Field("module_tab_name")
     private String moduleTabName;
 

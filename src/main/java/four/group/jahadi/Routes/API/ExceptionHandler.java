@@ -24,6 +24,11 @@ import static four.group.jahadi.Utility.Utility.printException;
 
 @ControllerAdvice
 public class ExceptionHandler extends ResponseEntityExceptionHandler {
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Object> responseStatus(org.springframework.web.server.ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatus()).body(java.util.Map.of("status","nok","msg",ex.getReason()==null?"خطایی رخ داده است":ex.getReason()));
+    }
+
 
     @org.springframework.web.bind.annotation.ExceptionHandler(value = ConflictException.class)
     public ResponseEntity<Object> exception(ConflictException exception) {

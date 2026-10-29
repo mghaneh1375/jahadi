@@ -6,7 +6,6 @@ import four.group.jahadi.Models.PaginatedResponse;
 import four.group.jahadi.Service.ModuleService;
 import four.group.jahadi.Validator.ObjectIdConstraint;
 import org.bson.types.ObjectId;
-import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -16,8 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static four.group.jahadi.Utility.StaticValues.JSON_OK;
-import static four.group.jahadi.Utility.Utility.generateErr;
-import static four.group.jahadi.Utility.Utility.generateSuccessMsg;
 
 @RestController
 @RequestMapping(path = "/api/admin/module")

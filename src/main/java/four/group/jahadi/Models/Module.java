@@ -20,6 +20,9 @@ import static four.group.jahadi.Utility.Utility.printNullableField;
 @Builder
 public class Module extends Model {
 
+    @Builder.Default
+    private String kind = "DYNAMIC";
+
     private String name;
 
     @Field("tab_name")
