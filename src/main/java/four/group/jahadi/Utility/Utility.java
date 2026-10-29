@@ -10,6 +10,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.json.JSONObject;
+import org.bson.types.ObjectId;
 
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
@@ -463,4 +464,14 @@ public class Utility {
         });
         return sb.append("}").toString();
     }
+    /** Formats a Jalali date/time, returning null for a missing date. */
+    public static String date(LocalDateTime date) { return date == null ? null : convertUTCDateToJalali(date); }
+    /** Escapes HTML text and quoted attributes; missing values display as an em dash. */
+    public static String escape(String s) { return s == null ? "—" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;"); }
+    /** Returns an ObjectId as hex, or null when absent. */
+    public static String id(ObjectId id) { return id == null ? null : id.toHexString(); }
+    /** Null-safe membership lookup for ObjectId lists. */
+    public static boolean contains(List<ObjectId> ids, ObjectId id) { return ids != null && ids.contains(id); }
+    /** Returns the original list, or an immutable empty list when null. */
+    public static <T> List<T> safe(List<T> list) { return list == null ? Collections.emptyList() : list; }
 }
