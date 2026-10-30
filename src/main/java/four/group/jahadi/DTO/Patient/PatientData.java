@@ -2,7 +2,6 @@ package four.group.jahadi.DTO.Patient;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import four.group.jahadi.DTO.PersianNumberDeserializer;
-import four.group.jahadi.Enums.AgeType;
 import four.group.jahadi.Enums.IdentifierType;
 import four.group.jahadi.Enums.Insurance;
 import four.group.jahadi.Enums.Sex;
@@ -35,7 +34,7 @@ public class PatientData {
     @NotNull
     private Sex sex;
     @NotNull
-    private long birthDate;
+    private Long birthDate;
 
     @NotNull
     @JustNumeric
@@ -53,9 +52,6 @@ public class PatientData {
 
     @NotNull
     private Insurance insurance;
-
-    @NotNull
-    private AgeType ageType;
 
     @Size(min = 2, max = 255, message = JOB_ERR)
     private String job;

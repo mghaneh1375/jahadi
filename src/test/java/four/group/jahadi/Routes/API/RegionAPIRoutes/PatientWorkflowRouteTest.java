@@ -47,6 +47,19 @@ class PatientWorkflowRouteTest {
                 .setControllerAdvice(new four.group.jahadi.Routes.API.ExceptionHandler()).build();
     }
 
+    @Test
+    void patientEditAcceptsNoAgeTypeAndReturnsTheSavedServerClassification() throws Exception {
+        four.group.jahadi.Models.Patient saved = four.group.jahadi.Models.Patient.builder()
+                .name("Synthetic patient").ageType(four.group.jahadi.Enums.AgeType.ADULT).build();
+        when(service.updatePatient(eq(patient), eq(user), eq(area), any())).thenReturn(saved);
+        String body = "{\"name\":\"Synthetic patient\",\"fatherName\":\"Synthetic parent\",\"sex\":\"FEMALE\","
+                + "\"birthDate\":946684800000,\"phone\":\"09120000000\",\"identifier\":\"1234567890\","
+                + "\"identifierType\":\"NATIONAL_CODE\",\"insurance\":\"NONE\"}";
+        mvc.perform(put("/api/region/patient/updatePatient/" + patient + "/" + area)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ageType").value("ADULT"));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void receptionBindsTheAuthenticatedUserAreaModulePatientAndRequestedStatus(boolean received) throws Exception {

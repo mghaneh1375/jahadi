@@ -57,9 +57,31 @@ class PatientRegistrationTest {
         });
         when(serials.generate("TEST", areaId.toHexString(), 4)).thenReturn("TEST0001");
         data.setName("Synthetic patient"); data.setFatherName("Synthetic parent");
-        data.setSex(Sex.FEMALE); data.setAgeType(AgeType.ADULT); data.setIdentifierType(IdentifierType.SRG);
+        data.setSex(Sex.FEMALE); data.setIdentifierType(IdentifierType.SRG);
         data.setIdentifier("123456789"); data.setPhone("09120000000"); data.setInsurance(Insurance.NONE);
         data.setBirthDate(946684800000L); data.setJob("Synthetic job");
+    }
+
+    @Test
+    void creationDerivesCategoryWithoutAnAgeTypeInput() {
+        assertEquals(AgeType.ADULT, service.createPatientAndAddToRegion(user, areaId, data).getBody().getPatientInfo().getAgeType());
+    }
+
+    @Test
+    void repeatReceptionRefreshesStaleCategory() {
+        patient.setBirthDate(java.time.LocalDate.of(2000, 1, 1).atStartOfDay());
+        patient.setAgeType(AgeType.CHILD);
+        assertEquals(AgeType.ADULT, service.addPatientToRegion(user, areaId, patientId).getBody().getPatientInfo().getAgeType());
+        verify(patients).save(patient);
+    }
+
+    @Test
+    void editDerivesCategoryFromBirthday() {
+        data.setBirthDate(java.time.LocalDate.now(four.group.jahadi.Utility.Utility.tehranZoneId).minusYears(5)
+                .atStartOfDay(four.group.jahadi.Utility.Utility.tehranZoneId).toInstant().toEpochMilli());
+        assertSame(patient, service.updatePatient(patientId, user, areaId, data));
+        assertEquals(AgeType.CHILD, patient.getAgeType());
+        verify(patients).save(patient);
     }
 
     @Test
@@ -70,7 +92,7 @@ class PatientRegistrationTest {
         Patient created = identity.getValue();
         assertEquals(data.getName(), created.getName()); assertEquals(data.getFatherName(), created.getFatherName());
         assertEquals(data.getIdentifier(), created.getIdentifier()); assertEquals(data.getIdentifierType(), created.getIdentifierType());
-        assertEquals(data.getSex(), created.getSex()); assertEquals(data.getAgeType(), created.getAgeType());
+        assertEquals(data.getSex(), created.getSex()); assertEquals(AgeType.ADULT, created.getAgeType());
         assertEquals(data.getInsurance(), created.getInsurance()); assertEquals(data.getPhone(), created.getPhone());
         assertEquals(data.getJob(), created.getJob()); assertNotNull(created.getBirthDate());
         assertEquals("TEST0001", created.getPatientNo());

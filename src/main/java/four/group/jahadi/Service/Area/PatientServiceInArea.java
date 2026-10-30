@@ -7,6 +7,7 @@ import four.group.jahadi.DTO.Patient.InquiryPatientData;
 import four.group.jahadi.DTO.Patient.PatientData;
 import four.group.jahadi.DTO.Patient.TrainFormData;
 import four.group.jahadi.Enums.AgeType;
+import four.group.jahadi.Utility.PatientAge;
 import four.group.jahadi.Enums.IdentifierType;
 import four.group.jahadi.Enums.Insurance;
 import four.group.jahadi.Enums.Module.AnswerType;
@@ -286,7 +287,7 @@ public class PatientServiceInArea {
     }
 
     @CacheEvict(value = "inquiryPatient", allEntries = true)
-    public void updatePatient(
+    public Patient updatePatient(
             ObjectId patientId, ObjectId userId,
             ObjectId areaId, PatientData patientData
     ) {
@@ -298,7 +299,8 @@ public class PatientServiceInArea {
                 .orElseThrow(NotAccessException::new);
         findStartedArea(trip, areaId, false);
 
-        patient.setAgeType(patientData.getAgeType());
+        LocalDateTime birthDate = PatientAge.birthDate(patientData.getBirthDate());
+        patient.setAgeType(PatientAge.classify(birthDate));
         patient.setJob(patientData.getJob());
         patient.setSex(patientData.getSex());
         patient.setPhone(patientData.getPhone());
@@ -307,9 +309,10 @@ public class PatientServiceInArea {
         patient.setIdentifier(patientData.getIdentifier());
         patient.setIdentifierType(patientData.getIdentifierType());
         patient.setInsurance(patientData.getInsurance());
-        patient.setBirthDate(Utility.getLocalDateTime(new Date(patientData.getBirthDate())));
+        patient.setBirthDate(birthDate);
 
         patientRepository.save(patient);
+        return patient;
     }
 
     @CacheEvict(value = "inquiryPatient", allEntries = true)
@@ -329,7 +332,8 @@ public class PatientServiceInArea {
         }
 
         try {
-            Patient newPatient = Patient.builder().ageType(patientData.getAgeType())
+            LocalDateTime birthDate = PatientAge.birthDate(patientData.getBirthDate());
+            Patient newPatient = Patient.builder().ageType(PatientAge.classify(birthDate))
                     .job(patientData.getJob())
                     .sex(patientData.getSex())
                     .phone(patientData.getPhone())
@@ -341,7 +345,7 @@ public class PatientServiceInArea {
                     .patientNo(
                             serialNumberService.generate(area.getSerialPrefix(), area.getId().toString(), 4)
                     )
-                    .birthDate(Utility.getLocalDateTime(new Date(patientData.getBirthDate())))
+                    .birthDate(birthDate)
                     .build();
 
             patientRepository.insert(newPatient);

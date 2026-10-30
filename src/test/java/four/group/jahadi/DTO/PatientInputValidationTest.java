@@ -29,18 +29,19 @@ class PatientInputValidationTest {
     void patientJsonNormalizesPersianDigitsAndRetainsLeadingZeroes(String phone) throws Exception {
         String json = "{\"name\":\"Synthetic patient\",\"fatherName\":\"Synthetic parent\",\"sex\":\"FEMALE\","
                 + "\"birthDate\":946684800000,\"phone\":\"" + phone + "\",\"identifier\":\"۰۰۱۲۳۴۵۶۷۸\","
-                + "\"identifierType\":\"NATIONAL_CODE\",\"insurance\":\"NONE\",\"ageType\":\"ADULT\"}";
+                + "\"identifierType\":\"NATIONAL_CODE\",\"insurance\":\"NONE\"}";
         PatientData data = new ObjectMapper().readValue(json, PatientData.class);
         assertEquals("09120000000", data.getPhone());
         assertEquals("0012345678", data.getIdentifier());
         assertTrue(validator.validate(data).isEmpty());
+        assertFalse(new ObjectMapper().valueToTree(data).has("ageType"));
     }
 
     @Test
     void missingPatientIdentityAndDemographicFieldsProduceFieldViolations() {
         Set<String> fields = validator.validate(new PatientData()).stream()
                 .map(error -> error.getPropertyPath().toString()).collect(Collectors.toSet());
-        assertTrue(fields.containsAll(Set.of("name", "fatherName", "sex", "phone", "identifier", "identifierType", "insurance", "ageType")));
+        assertTrue(fields.containsAll(Set.of("name", "fatherName", "sex", "birthDate", "phone", "identifier", "identifierType", "insurance")));
     }
 
     @ParameterizedTest
