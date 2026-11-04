@@ -29,7 +29,7 @@ public interface DrugBookmarkRepository extends MongoRepository<DrugBookmark, Ob
                   "{ $eq: ['$area_id', ?1] }" +
                   "]}}}]," +
                   "as: 'areaDrugInfo'}}",
-          "{$unwind: '$areaDrugInfo'}",
+          "{$unwind: {path: '$areaDrugInfo', preserveNullAndEmptyArrays: true}}",
           "{ $project: {" +
                   "'areaDrugId': '$areaDrugInfo._id'," +
                   "'drugName': 1, " +

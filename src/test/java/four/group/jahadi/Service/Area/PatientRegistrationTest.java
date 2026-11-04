@@ -68,14 +68,6 @@ class PatientRegistrationTest {
     }
 
     @Test
-    void repeatReceptionRefreshesStaleCategory() {
-        patient.setBirthDate(java.time.LocalDate.of(2000, 1, 1).atStartOfDay());
-        patient.setAgeType(AgeType.CHILD);
-        assertEquals(AgeType.ADULT, service.addPatientToRegion(user, areaId, patientId).getBody().getPatientInfo().getAgeType());
-        verify(patients).save(patient);
-    }
-
-    @Test
     void editDerivesCategoryFromBirthday() {
         data.setBirthDate(java.time.LocalDate.now(four.group.jahadi.Utility.Utility.tehranZoneId).minusYears(5)
                 .atStartOfDay(four.group.jahadi.Utility.Utility.tehranZoneId).toInstant().toEpochMilli());

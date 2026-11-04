@@ -49,7 +49,7 @@ public class Audiologists {
                 .builder()
                 .id(oldSubModule1 == null ? new ObjectId() : oldSubModule1.getId())
                 .name(subModuleName1)
-                .isReferral(false)
+                .isReferral(true)
                 .questions(
                         List.of(
                                 SimpleQuestion

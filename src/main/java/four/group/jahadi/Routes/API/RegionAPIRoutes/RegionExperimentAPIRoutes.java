@@ -1,6 +1,7 @@
 package four.group.jahadi.Routes.API.RegionAPIRoutes;
 
 import four.group.jahadi.DTO.ModuleForms.ExperimentalFormDTO;
+import four.group.jahadi.DTO.ModuleForms.ExperimentalBatchDTO;
 import four.group.jahadi.Models.Area.PatientExperiment;
 import four.group.jahadi.Routes.Router;
 import four.group.jahadi.Service.Area.ExperimentServiceInArea;
@@ -45,6 +46,15 @@ public class RegionExperimentAPIRoutes extends Router {
         experimentServiceInArea.suggest(
                 getId(request), areaId, moduleId, patientId, dto
         );
+    }
+
+    @PostMapping("suggestExperiments/{areaId}/{moduleId}/{patientId}")
+    public void suggestExperiments(HttpServletRequest request,
+            @PathVariable @ObjectIdConstraint ObjectId areaId,
+            @PathVariable @ObjectIdConstraint ObjectId moduleId,
+            @PathVariable @ObjectIdConstraint ObjectId patientId,
+            @RequestBody @Valid ExperimentalBatchDTO dto) {
+        experimentServiceInArea.suggestBatch(getId(request), areaId, moduleId, patientId, dto);
     }
 
     @DeleteMapping(value = "removeExperiment/{areaId}/{moduleId}/{patientId}/{experimentId}")

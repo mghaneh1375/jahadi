@@ -1,6 +1,7 @@
 package four.group.jahadi.Service.Area;
 
 import four.group.jahadi.DTO.ModuleForms.ExperimentalFormDTO;
+import four.group.jahadi.DTO.ModuleForms.ExperimentalBatchDTO;
 import four.group.jahadi.Exception.InvalidIdException;
 import four.group.jahadi.Exception.NotAccessException;
 import four.group.jahadi.Models.Area.*;
@@ -76,6 +77,14 @@ public class ExperimentServiceInArea {
             ObjectId moduleId, ObjectId patientId,
             ExperimentalFormDTO dto
     ) {
+        ExperimentalBatchDTO batch = new ExperimentalBatchDTO();
+        batch.setExperiments(Collections.singletonList(dto.getExperiment()));
+        batch.setDescription(dto.getDescription());
+        suggestBatch(userId, areaId, moduleId, patientId, batch);
+    }
+
+    public void suggestBatch(ObjectId userId, ObjectId areaId, ObjectId moduleId,
+                             ObjectId patientId, ExperimentalBatchDTO dto) {
         Trip trip = tripRepository.findByAreaIdAndResponsibleId(areaId, userId)
                 .orElseThrow(NotAccessException::new);
 
@@ -102,13 +111,15 @@ public class ExperimentServiceInArea {
                 wantedPatientReferral.getExperiments() == null ? new ArrayList<>() :
                         wantedPatientReferral.getExperiments();
 
-        experiments.add((PatientExperiment) PatientExperiment
+        for (four.group.jahadi.Enums.Experiment experiment : dto.getExperiments()) {
+            experiments.add((PatientExperiment) PatientExperiment
                 .builder()
                 .doctorId(userId)
                 .description(dto.getDescription())
-                .experiment(dto.getExperiment())
+                .experiment(experiment)
                 .build().createId()
         );
+        }
         wantedPatientReferral.setExperiments(experiments);
 
         startedArea
