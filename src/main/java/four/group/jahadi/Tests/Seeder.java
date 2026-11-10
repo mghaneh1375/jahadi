@@ -26,7 +26,7 @@ public class Seeder {
                 .peek(drug -> drug.setCode((1000000 + Math.abs(random.nextInt() % 10000000)) + ""))
                 .collect(Collectors.toList());
 
-        if(drugs.size() > 0)
+        if(!drugs.isEmpty())
             drugRepository.saveAll(drugs);
     }
 

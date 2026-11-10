@@ -209,14 +209,13 @@ public class AreaService extends AbstractService<Area, AreaData> {
     }
 
     public ResponseEntity<List<Trip>> myCartableList(ObjectId userId, boolean isForOwner) {
-
         List<Trip> trips = isForOwner
                 ? tripRepository.findNotFinishedByAreaOwnerId(Utility.getCurrLocalDateTime(), userId)
                 : tripRepository.findNotFinishedByMemberId(Utility.getCurrLocalDateTime(), userId);
 
-        if (trips != null && trips.size() > 0) {
+        if (trips != null && !trips.isEmpty()) {
             trips.forEach(trip -> {
-                if (trip.getAreas() != null && trip.getAreas().size() > 0) {
+                if (trip.getAreas() != null && !trip.getAreas().isEmpty()) {
                     if (isForOwner) {
                         trip.getAreas().removeIf(area ->
                                 !Objects.equals(area.getOwnerId(), userId)
@@ -236,12 +235,12 @@ public class AreaService extends AbstractService<Area, AreaData> {
                 Set<ObjectId> ownerIds = new HashSet<>();
                 trips
                         .stream()
-                        .filter(trip -> trip.getAreas() != null && trip.getAreas().size() > 0)
+                        .filter(trip -> trip.getAreas() != null && !trip.getAreas().isEmpty())
                         .forEach(trip -> trip.getAreas().forEach(area -> ownerIds.add(area.getOwnerId())));
                 List<User> owners = userRepository.findDigestByIdsIn(new ArrayList<>(ownerIds));
                 trips
                         .stream()
-                        .filter(trip -> trip.getAreas() != null && trip.getAreas().size() > 0)
+                        .filter(trip -> trip.getAreas() != null && !trip.getAreas().isEmpty())
                         .forEach(trip -> trip.getAreas().forEach(area -> {
                             area.setOwner(
                                     owners.stream().filter(user -> user.getId().equals(area.getOwnerId()))

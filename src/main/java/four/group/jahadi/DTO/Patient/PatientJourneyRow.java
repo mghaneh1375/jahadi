@@ -12,6 +12,11 @@ public class PatientJourneyRow {
     private String referralId;
     private String moduleId;
     private String moduleName;
+    private String moduleIcon;
+    private boolean recepted;
+
+    @JsonSerialize(using = DateSerialization.class)
+    private LocalDateTime referAt;
     private String subModuleId;
     private String subModuleName;
     private String doctorId;

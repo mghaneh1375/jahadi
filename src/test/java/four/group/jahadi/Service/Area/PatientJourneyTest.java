@@ -36,7 +36,7 @@ class PatientJourneyTest {
         when(trips.findByAreaId(areaId)).thenReturn(Optional.of(trip));
         registration = PatientsInArea.builder().referrals(new ArrayList<>()).build();
         when(registrations.findByAreaIdAndPatientId(areaId, patientId)).thenReturn(Optional.of(registration));
-        when(modules.findAllById(any())).thenReturn(Collections.emptyList());
+        when(modules.findAllById(anySet())).thenReturn(Collections.emptyList());
         when(users.findAllById(any())).thenReturn(Collections.emptyList());
     }
     void duty(String role) {
@@ -100,16 +100,22 @@ class PatientJourneyTest {
         registration.setReferrals(List.of(first,received,pending,noReception));
         Module module = (Module) Module.builder().name("پزشکی").subModules(List.of(SubModule.builder().id(subId).name("فرم").build())).build().createId();
         module.setId(moduleId);
-        when(modules.findAllById(any())).thenReturn(List.of(module));
+        when(modules.findAllById(anySet())).thenReturn(List.of(module));
         User doctor = User.builder().name("پزشک آزمایشی").build(); doctor.setId(user);
         when(users.findAllById(any())).thenReturn(List.of(doctor));
         List<PatientJourneyRow> rows = service.journey(user,null,areaId,patientId);
-        assertEquals(3,rows.size()); assertNull(rows.get(0).getFillFormAt());
-        assertEquals(early.getCreatedAt(),rows.get(1).getFillFormAt());
-        assertEquals(user.toHexString(),rows.get(1).getDoctorId());
-        assertEquals("پزشک آزمایشی",rows.get(1).getDoctorName());
-        assertNull(rows.get(2).getReceptionAt()); assertEquals("نامشخص",rows.get(2).getSubModuleName());
-        when(modules.findAllById(any())).thenReturn(Collections.emptyList());
+        assertEquals(4,rows.size());
+        PatientJourneyRow filled = rows.stream().filter(r -> first.getId().toHexString().equals(r.getReferralId())).findFirst().orElseThrow();
+        PatientJourneyRow waiting = rows.stream().filter(r -> r.getReferralId() == null).findFirst().orElseThrow();
+        assertFalse(waiting.isRecepted()); assertNull(waiting.getReferAt());
+        assertEquals(first.getCreatedAt(), filled.getReferAt());
+        assertTrue(rows.stream().filter(r -> received.getId().toHexString().equals(r.getReferralId())).findFirst().orElseThrow().isRecepted());
+        assertEquals(early.getCreatedAt(),filled.getFillFormAt());
+        assertEquals(user.toHexString(),filled.getDoctorId());
+        assertEquals("پزشک آزمایشی",filled.getDoctorName());
+        PatientJourneyRow withoutReception = rows.stream().filter(r -> noReception.getId().toHexString().equals(r.getReferralId())).findFirst().orElseThrow();
+        assertNull(withoutReception.getReceptionAt()); assertEquals("نامشخص",withoutReception.getSubModuleName());
+        when(modules.findAllById(anySet())).thenReturn(Collections.emptyList());
         assertEquals("نامشخص",service.journey(user,null,areaId,patientId).get(0).getModuleName());
     }
     @Test void pdfUsesEscapedSameRowsAndPatientHeader() {
@@ -128,13 +134,52 @@ class PatientJourneyTest {
         List<PatientJourneyRow> rows = new ArrayList<>();
         for (int i = 0; i < 160; i++) rows.add(PatientJourneyRow.builder()
                 .moduleName("پزشکی آزمایشی " + i).subModuleName("زیرماژول آزمایشی")
-                .doctorName("پزشک آزمایشی").receptionAt(LocalDateTime.of(2026,10,20,10,30))
+                .doctorName("پزشک آزمایشی").referAt(LocalDateTime.of(2026,10,20,10,30))
                 .fillFormAt(LocalDateTime.of(2026,10,20,10,45)).build());
         String html = PatientJourneyService.html(Patient.builder().name("بیمار آزمایشی").patientNo("SYNTHETIC").build(), "اردوی آزمایشی", "منطقه آزمایشی", rows);
         assertTrue(html.indexOf("پزشکی آزمایشی 0") < html.indexOf("پزشکی آزمایشی 159"));
-        assertTrue(html.contains("<thead>"));
+        assertTrue(html.contains("class='band'"));
+        assertTrue(html.contains("data:image/png;base64,"));
         String preview = System.getProperty("journey.previewHtml");
         if (preview != null) java.nio.file.Files.writeString(java.nio.file.Path.of(preview), html);
+    }
+
+    @Test void referralOrderIsIndependentOfReceptionTimeAndIncludesWaitingReferrals() {
+        duty("dispatcher");
+        LocalDateTime now = LocalDateTime.now();
+        PatientReferral old = (PatientReferral) PatientReferral.builder().moduleId(moduleId).recepted(true).receptedAt(now).build().createId();
+        PatientReferral pending = (PatientReferral) PatientReferral.builder().moduleId(moduleId).recepted(false).receptedAt(now.minusHours(4)).build().createId();
+        org.springframework.test.util.ReflectionTestUtils.setField(old, "createdAt", now.minusHours(2));
+        org.springframework.test.util.ReflectionTestUtils.setField(pending, "createdAt", now.minusHours(1));
+        registration.setReferrals(List.of(old,pending));
+        Module module = Module.builder().name("پزشکی").icon("icon-doctor").build(); module.setId(moduleId);
+        when(modules.findAllById(anySet())).thenReturn(List.of(module));
+        List<PatientJourneyRow> rows = service.journey(user,null,areaId,patientId);
+        assertEquals(pending.getId().toHexString(),rows.get(0).getReferralId());
+        assertEquals(now.minusHours(1),rows.get(0).getReferAt());
+        assertFalse(rows.get(0).isRecepted());
+        assertEquals("icon-doctor", rows.get(0).getModuleIcon());
+        String html = PatientJourneyService.html(Patient.builder().name("آزمایشی").build(), "اردو", "منطقه", rows);
+        assertTrue(html.contains("زمان ارجاع")); assertTrue(html.contains("پذیرش نشده")); assertTrue(html.contains("پذیرش شده"));
+        assertFalse(html.contains("<th>زمان پذیرش</th>"));
+    }
+
+    @Test void pdfTimelineKeepsLongEscapedDetailsAndSupportsUnknownIcons() throws Exception {
+        List<PatientJourneyRow> rows = new ArrayList<>();
+        for (int i=0; i<7; i++) rows.add(PatientJourneyRow.builder().moduleName("بخش آزمایشی " + i)
+                .moduleIcon(i == 0 ? "icon-doctor" : i == 1 ? "icon-laboratory" : "unknown-icon")
+                .subModuleName("زیربخش آزمایشی با عنوان طولانی برای بررسی فاصله متن از مسیر و شکستن خطوط <script>")
+                .doctorName("پزشک & آزمایشی").recepted(i % 2 == 0)
+                .referAt(LocalDateTime.of(2026,11,5,10,20)).fillFormAt(LocalDateTime.of(2026,11,5,10,40)).build());
+        String html = PatientJourneyService.html(Patient.builder().name("بیمار آزمایشی").patientNo("SYNTHETIC").build(), "اردو", "منطقه", rows);
+        assertTrue(html.contains("&lt;script&gt;")); assertFalse(html.contains("<script>"));
+        assertTrue(html.contains("پزشک &amp; آزمایشی"));
+        assertTrue(html.contains("اولین ثبت فرم")); assertTrue(html.contains("زمان ارجاع"));
+        assertTrue(html.contains("پذیرش نشده")); assertTrue(html.contains("پذیرش شده"));
+        assertEquals(3,html.split("class='band'",-1).length-1);
+        assertTrue(html.contains("<!--pdf-chunk-->"));
+        String preview = System.getProperty("journey.previewHtml");
+        if (preview != null) java.nio.file.Files.writeString(java.nio.file.Path.of(preview+".short.html"),html);
     }
 
 }

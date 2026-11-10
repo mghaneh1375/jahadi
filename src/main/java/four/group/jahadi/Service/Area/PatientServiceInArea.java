@@ -62,6 +62,9 @@ import static four.group.jahadi.Utility.StaticValues.ONE_MB;
 @RequiredArgsConstructor
 public class PatientServiceInArea {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.data.mongodb.core.MongoTemplate dentalMongo;
+
     public final static String UPLOAD_FOLDER = "patients_docs";
     private final PatientsInAreaRepository patientsInAreaRepository;
     private final GroupPatientsRepository groupPatientsRepository;
@@ -1065,6 +1068,9 @@ public class PatientServiceInArea {
             ObjectId patientId, List<PatientFormData> formData,
             MultipartFile[] files, boolean isPrivilegeAccess
     ) {
+        var dentalLock = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId) ? DentalPatientLock.get(areaId, patientId) : null;
+        if (dentalLock != null) dentalLock.lock();
+        try {
 
         if (files != null) {
             for (MultipartFile file : files) {
@@ -1279,6 +1285,14 @@ public class PatientServiceInArea {
         if (optionalPatientReferral.isEmpty())
             throw new RuntimeException("بیمار مدنظر در ماژول مدنظر پذیرش نشده است");
 
+        if (four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId)) {
+            String requested = patientAnswers.stream().filter(a -> four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(a.getQuestionId())).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));
+            if (requested != null) {
+                for (var record : dentalMongo.find(org.springframework.data.mongodb.core.query.Query.query(org.springframework.data.mongodb.core.query.Criteria.where("registrationId").is(patientInArea.getId().toString())), four.group.jahadi.Models.Dental.DentalRecord.class)) {
+                    if ((!record.getActions().isEmpty() || !record.getImages().isEmpty()) && !requested.equals(record.getDentition())) throw new RuntimeException("پس از ثبت اقدام یا تصویر امکان تغییر دندان‌بندی نیست");
+                }
+            }
+        }
         PatientReferral wantedReferral = optionalPatientReferral.get();
         PatientForm newPatientForm = (PatientForm) PatientForm
                 .builder()
@@ -1306,6 +1320,7 @@ public class PatientServiceInArea {
 
         wantedReferral.setForms(patientForms);
         patientsInAreaRepository.save(patientInArea);
+        } finally { if (dentalLock != null) dentalLock.unlock(); }
     }
 
     public ResponseEntity<List<PatientAnswer>> getPatientForm(
@@ -1454,6 +1469,10 @@ public class PatientServiceInArea {
             ObjectId patientId, ObjectId areaId,
             HttpServletResponse response
     ) {
+        patientReport(patientId, areaId, response, null);
+    }
+
+    public void patientReport(ObjectId patientId, ObjectId areaId, HttpServletResponse response, TokenInfo caller) {
         Patient patient = patientRepository.findById(patientId).orElseThrow(InvalidIdException::new);
         List<PatientsInArea> patientForms = null;
         if (areaId != null) {
@@ -1504,7 +1523,15 @@ public class PatientServiceInArea {
 
         Workbook workbook = excelService.createExcel(modulesName);
         AtomicBoolean a = new AtomicBoolean(false);
-        for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+        for (int i = 0; i < modules.size(); i++) {
+            if ("DENTAL".equals(modules.get(i).getKind())) {
+                for (var registration : patientForms) {
+                    if (!reportServiceInArea.mayExportDental(caller, registration.getAreaId(), modules.get(i).getId())) continue;
+                    var joined = PatientJoinArea.builder().id(registration.getId()).patientInfo(patient).referrals(registration.getReferrals()).build();
+                    reportServiceInArea.dentalReport(registration.getAreaId(), modules.get(i), workbook.getSheetAt(i), Collections.singletonList(joined));
+                }
+                continue;
+            }
             reportServiceInArea.getPatientReport(
                     patient, modules.get(i), workbook.getSheetAt(i),
                     forms.get(modules.get(i).getId()),

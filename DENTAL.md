@@ -28,3 +28,9 @@ No existing patient data migration, automatic startup seeding, live data access,
 ## Validation
 
 Backend regression tests cover FDI/action rules, real Mongo persistence and optimistic conflicts, consent enforcement, staff/area isolation, image validation and deletion, and shared dashboard counts. Frontend checks cover keyboard tooth selection, simultaneous action colors, whole-mouth filters, consent enforcement, save payloads, retry/draft preservation, and image guards. Synthetic Chrome checks cover desktop/mobile rendering, action submission, and dashboard loading. No live patient data is used.
+
+### Screening placement
+
+Run the existing explicit admin dental setup operation to refresh module definitions. It adds dental screening and external referrals to `غربالگری پایه`, preserves unrelated basic-screening sections, and removes dental external-referral sections. Fresh seed definitions include the same sections. No patient records are migrated; remove disposable test records manually if necessary.
+
+Dentition defaults to reception `ageType`, with a registration-scoped screening override. Clinical actions/images lock dentition. Consent and imaging saves do not write screening answers. Dynamic forms and basic-screening Excel reports own the relocated answers; dental Excel retains clinical data and consent. Concurrent screening/clinical writes are serialized within the application instance; this lock does not coordinate multiple backend instances.

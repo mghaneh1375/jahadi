@@ -55,6 +55,55 @@ public class ReportServiceInArea {
     private final ExcelService excelService;
     private final PatientRepository patientRepository;
     private final GroupReportService groupReportService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private DentalExcelWriter dentalExcelWriter;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.data.mongodb.core.MongoTemplate dentalMongo;
+
+    public boolean mayExportDental(TokenInfo caller, ObjectId areaId, ObjectId moduleId) {
+        if (caller == null) return false;
+        if (caller.getAccesses().contains(four.group.jahadi.Enums.Access.ADMIN)) return true;
+        if (caller.getAccesses().contains(four.group.jahadi.Enums.Access.GROUP) && caller.getGroupId()!=null
+            && tripRepository.findByGroupIdAndAreaId(caller.getGroupId(),areaId).isPresent()) return true;
+        var trip=tripRepository.findByAreaId(areaId).orElseThrow(InvalidIdException::new);
+        var area=findArea(trip,areaId);
+        return Objects.equals(area.getOwnerId(),caller.getUserId()) || area.getModules().stream().anyMatch(m -> moduleId.equals(m.getModuleId()) && m.getMembers()!=null && m.getMembers().contains(caller.getUserId()));
+    }
+
+    public void dentalReport(ObjectId areaId, Module module, Sheet summary, List<PatientJoinArea> patients) {
+        Sheet details = summary.getWorkbook().getSheetAt(summary.getWorkbook().getNumberOfSheets()-1);
+        if (summary.getPhysicalNumberOfRows() == 0) {
+            details = dentalExcelWriter.actionsSheet(summary.getWorkbook());
+            dentalExcelWriter.headers(summary, details);
+        }
+        final Sheet actions = details;
+        var records = dentalMongo.find(org.springframework.data.mongodb.core.query.Query.query(
+            org.springframework.data.mongodb.core.query.Criteria.where("areaId").is(areaId.toString()).and("moduleId").is(module.getId().toString())),
+            four.group.jahadi.Models.Dental.DentalRecord.class);
+        Map<String, four.group.jahadi.Models.Dental.DentalRecord> byRegistration = new HashMap<>();
+        records.forEach(record -> byRegistration.put(record.getRegistrationId(), record));
+        var trip = tripRepository.findByAreaId(areaId).orElseThrow(InvalidIdException::new);
+        var area = findArea(trip, areaId);
+        var drugs = patientsDrugRepository.findByFiltersJoinWithDrug(areaId, module.getId());
+        for (var registration : patients) {
+            var relevant = registration.getReferrals() == null ? Collections.<PatientReferral>emptyList() : registration.getReferrals().stream()
+                .filter(ref -> module.getId().equals(ref.getModuleId())).collect(Collectors.toList());
+            if (relevant.isEmpty() && !byRegistration.containsKey(registration.getId().toString())) continue;
+            var scoped = PatientJoinArea.builder().id(registration.getId()).patientInfo(registration.getPatientInfo()).referrals(relevant).build();
+            List<String> prescriptions = new ArrayList<>();
+            if (drugs != null) for (var drug : drugs) if (registration.getPatientInfo() != null && registration.getPatientInfo().getId().equals(drug.getPatientId()))
+                prescriptions.add((prescriptions.size()+1)+") "+(drug.getDrugInfo()==null?"":drug.getDrugInfo().getName())+"؛ دوز: "+(drug.getDrugInfo()==null?"":drug.getDrugInfo().getDose())+"؛ تجویز: "+drug.getSuggestCount()+"؛ تحویل: "+drug.getGiveCount()+"؛ "+Objects.toString(drug.getDescription(),""));
+            List<String> referrals = new ArrayList<>();
+            if (module.getSubModules() != null) for (var sub : module.getSubModules()) if (sub.getName()!=null && sub.getName().contains("ارجاع به مراکز درمانی"))
+                for (var ref : relevant) if (ref.getForms()!=null) for (var form : ref.getForms()) if (sub.getId().equals(form.getSubModuleId()) && form.getAnswers()!=null) {
+                    List<String> parts = new ArrayList<>();
+                    for (var answer : form.getAnswers()) if (answer.getAnswer()!=null) parts.add((sub.getQuestions()==null ? "" : sub.getQuestions().stream().filter(q -> Objects.equals(q.getId(),answer.getQuestionId())).map(q -> q instanceof four.group.jahadi.Models.Question.SimpleQuestion ? ((four.group.jahadi.Models.Question.SimpleQuestion)q).getQuestion()+": " : "").findFirst().orElse(""))+answer.getAnswer().toString());
+                    referrals.add((referrals.size()+1)+") "+String.join("؛ ",parts));
+                }
+            dentalExcelWriter.append(summary, actions, scoped, byRegistration.get(registration.getId().toString()), trip.getName(), area.getName(), String.join("\n",prescriptions), String.join("\n",referrals));
+        }
+    }
+
 
     public void getPatientReport(
             Patient patient, Module module, Sheet sheet,
@@ -225,6 +274,7 @@ public class ReportServiceInArea {
             Sheet sheet, List<PatientJoinArea> patientsJoinArea,
             List<User> doctors
     ) {
+        if ("DENTAL".equals(module.getKind())) { dentalReport(areaId, module, sheet, patientsJoinArea); return; }
         ObjectId moduleId = module.getId();
         HashMap<ObjectId, List<Question>> subModulesQuestions = new HashMap<>();
         AtomicInteger incRowStep = new AtomicInteger(1);

@@ -164,11 +164,69 @@ class DentalServiceMongoTest {
     @Test
     void setupIsIdempotentAndReusesExternalReferralContract() {
         assertEquals(moduleId, service.setup().getId());
-        assertEquals(1, modules.count());
+        assertEquals(2, modules.count());
         assertEquals(
             "ارجاع به مراکز درمانی",
-            service.setup().getSubModules().get(0).getName()
+            mongo
+                .findOne(
+                    org.springframework.data.mongodb.core.query.Query.query(
+                        org.springframework.data.mongodb.core.query.Criteria.where(
+                            "name"
+                        ).is("غربالگری پایه")
+                    ),
+                    four.group.jahadi.Models.Module.class
+                )
+                .getSubModules()
+                .get(1)
+                .getName()
         );
+    }
+
+    @Test
+    void receptionAgeSuppliesDefaultAndScreeningOverridesWithinRegistration() {
+        var patient = mongo.findById(
+            patientId,
+            four.group.jahadi.Models.Patient.class
+        );
+        patient.setAgeType(four.group.jahadi.Enums.AgeType.CHILD);
+        mongo.save(patient);
+        assertEquals("CHILD", get().getDentition());
+        var registration = registrations
+            .findByAreaIdAndPatientId(areaId, patientId)
+            .orElseThrow();
+        var basic = mongo.findOne(
+            org.springframework.data.mongodb.core.query.Query.query(
+                org.springframework.data.mongodb.core.query.Criteria.where(
+                    "name"
+                ).is("غربالگری پایه")
+            ),
+            four.group.jahadi.Models.Module.class
+        );
+        var form = PatientForm.builder()
+            .subModuleId(
+                four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID
+            )
+            .answers(
+                List.of(
+                    PatientAnswer.builder()
+                        .questionId(
+                            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION
+                        )
+                        .answer("ADULT")
+                        .build()
+                )
+            )
+            .build();
+        var referrals = new java.util.ArrayList<>(registration.getReferrals());
+        referrals.add(
+            PatientReferral.builder()
+                .moduleId(basic.getId())
+                .forms(List.of(form))
+                .build()
+        );
+        registration.setReferrals(referrals);
+        registrations.save(registration);
+        assertEquals("ADULT", get().getDentition());
     }
 
     @Test
@@ -182,6 +240,19 @@ class DentalServiceMongoTest {
             screening(0, true)
         );
         assertEquals(1, saved.getVersion());
+        assertEquals(
+            1,
+            mongo
+                .find(
+                    org.springframework.data.mongodb.core.query.Query.query(
+                        org.springframework.data.mongodb.core.query.Criteria.where(
+                            "registrationId"
+                        ).is(saved.getRegistrationId())
+                    ),
+                    DentalRecord.class
+                )
+                .size()
+        );
         assertNotNull(get().getConsentAt());
         assertEquals(doctor.toString(), get().getConsentBy());
         var e = assertThrows(ResponseStatusException.class, () ->
@@ -258,9 +329,8 @@ class DentalServiceMongoTest {
         );
         var data = screening(second.getVersion(), true);
         data.setDentition("CHILD");
-        assertThrows(ResponseStatusException.class, () ->
-            service.screening(doctor, areaId, patientId, moduleId, data)
-        );
+        second = service.screening(doctor, areaId, patientId, moduleId, data);
+        assertEquals("ADULT", second.getDentition());
         var edited = restoration(12);
         var old = second.getActions().get(0);
         var update = service.action(
@@ -489,5 +559,124 @@ class DentalServiceMongoTest {
                 .orElseThrow()
                 .getTurn()
         );
+    }
+
+    @Test
+    void dashboardCountsUniquePatientsRatherThanTreatedTeeth() {
+        service.screening(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            screening(0, true)
+        );
+        service.action(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            1L,
+            null,
+            restoration(11),
+            false
+        );
+        service.action(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            2L,
+            null,
+            restoration(12),
+            false
+        );
+        var report = service.dashboard(owner, areaId, moduleId, null, null);
+        assertEquals(
+            2L,
+            ((Map<?, ?>) report.get("actions")).get("RESTORATION")
+        );
+        assertEquals(
+            1,
+            ((Map<?, ?>) report.get("patientsByAction")).get("RESTORATION")
+        );
+        var clinician = (Map<?, ?>) ((Map<?, ?>) report.get("clinicians")).get(
+            doctor.toString()
+        );
+        assertEquals(1, clinician.get("patientCount"));
+        assertEquals(
+            1,
+            ((Map<?, ?>) clinician.get("patientsByAction")).get("RESTORATION")
+        );
+        assertEquals(1, report.get("total"));
+    }
+
+    @Test
+    void dashboardKeepsZeroCliniciansAndSeparatesClinicianPatients() {
+        var empty = service.dashboard(owner, areaId, moduleId, null, null);
+        assertEquals(
+            0,
+            (
+                (Map<?, ?>) ((Map<?, ?>) empty.get("clinicians")).get(
+                    doctor.toString()
+                )
+            ).get("patientCount")
+        );
+        service.screening(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            screening(0, true)
+        );
+        service.action(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            1L,
+            null,
+            restoration(11),
+            false
+        );
+        service.action(
+            owner,
+            areaId,
+            patientId,
+            moduleId,
+            2L,
+            null,
+            restoration(12),
+            false
+        );
+        var pending = restoration(13);
+        pending.setDone(false);
+        service.action(
+            doctor,
+            areaId,
+            patientId,
+            moduleId,
+            3L,
+            null,
+            pending,
+            false
+        );
+        var report = service.dashboard(owner, areaId, moduleId, null, null);
+        assertEquals(
+            1,
+            ((Map<?, ?>) report.get("patientsByAction")).get("RESTORATION")
+        );
+        assertEquals(
+            2L,
+            ((Map<?, ?>) report.get("actions")).get("RESTORATION")
+        );
+        for (var id : List.of(owner, doctor))
+            assertEquals(
+                1,
+                (
+                    (Map<?, ?>) ((Map<?, ?>) report.get("clinicians")).get(
+                        id.toString()
+                    )
+                ).get("patientCount")
+            );
     }
 }

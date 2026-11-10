@@ -21,7 +21,7 @@ spring:
       fail-on-trailing-tokens: false
       fail-on-unresolved-object-ids: false
 server:
-  port: 8081
+  port: 8083
 logging:
   level:
     org:

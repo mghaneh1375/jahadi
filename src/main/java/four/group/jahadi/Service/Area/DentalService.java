@@ -55,35 +55,67 @@ public class DentalService {
             Query.query(Criteria.where("kind").is("DENTAL")),
             Module.class
         );
-        if (existing != null) return existing;
-        var external = four.group.jahadi.Models.SubModule.builder()
-            .id(new ObjectId())
-            .name("ارجاع به مراکز درمانی")
-            .questions(
-                Arrays.asList(
-                    four.group.jahadi.Models.Question.SimpleQuestion.builder()
-                        .id(new ObjectId())
-                        .questionType(
-                            four.group.jahadi.Enums.Module.QuestionType.SIMPLE
-                        )
-                        .answerType(
-                            four.group.jahadi.Enums.Module.AnswerType.TEXT
-                        )
-                        .question("ارجاع به")
-                        .build(),
-                    four.group.jahadi.Models.Question.SimpleQuestion.builder()
-                        .id(new ObjectId())
-                        .questionType(
-                            four.group.jahadi.Enums.Module.QuestionType.SIMPLE
-                        )
-                        .answerType(
-                            four.group.jahadi.Enums.Module.AnswerType.LONG_TEXT
-                        )
-                        .question("علت ارجاع")
-                        .build()
+        Module base = mongo.findOne(
+            Query.query(Criteria.where("name").is("غربالگری پایه")),
+            Module.class
+        );
+        if (base == null) {
+            base = Module.builder()
+                .name("غربالگری پایه")
+                .tabName("غربالگری")
+                .icon("icon-health-1")
+                .isReferral(true)
+                .subModules(new ArrayList<>())
+                .build();
+            base.createId();
+        }
+        var sections = new ArrayList<>(
+            base.getSubModules() == null
+                ? Collections.<four.group.jahadi.Models.SubModule>emptyList()
+                : base.getSubModules()
+        );
+        if (
+            sections
+                .stream()
+                .noneMatch(x -> "غربالگری دندانپزشکی".equals(x.getName()))
+        ) sections.add(
+            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.make()
+        );
+        if (
+            sections
+                .stream()
+                .noneMatch(x -> "ارجاع به مراکز درمانی".equals(x.getName()))
+        ) {
+            var old =
+                existing == null || existing.getSubModules() == null
+                    ? Optional.<four.group.jahadi.Models.SubModule>empty()
+                    : existing
+                          .getSubModules()
+                          .stream()
+                          .filter(x ->
+                              "ارجاع به مراکز درمانی".equals(x.getName())
+                          )
+                          .findFirst();
+            sections.add(
+                old.orElseGet(() ->
+                    four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.external()
                 )
-            )
-            .build();
+            );
+        }
+        base.setSubModules(sections);
+        modules.save(base);
+        if (existing != null) {
+            existing.setSubModules(
+                (existing.getSubModules() == null
+                    ? Collections.<four.group.jahadi.Models.SubModule>emptyList()
+                    : existing.getSubModules()
+                )
+                    .stream()
+                    .filter(x -> !"ارجاع به مراکز درمانی".equals(x.getName()))
+                    .collect(Collectors.toList())
+            );
+            return modules.save(existing);
+        }
         Module module = Module.builder()
             .name("دندانپزشکی")
             .tabName("دندانپزشکی")
@@ -91,7 +123,7 @@ public class DentalService {
             .icon("icon-doctor")
             .canSuggestDrug(true)
             .isReferral(true)
-            .subModules(Collections.singletonList(external))
+            .subModules(Collections.emptyList())
             .build();
         module.createId();
         module.setId(new ObjectId("da0000000000000000000001"));
@@ -179,6 +211,33 @@ public class DentalService {
             record.setModuleId(module.toString());
             record.setVersion(0L);
         }
+        String dentition = patients
+            .findById(patient)
+            .map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name())
+            .orElse("ADULT");
+        for (var referral : registration.getReferrals()) {
+            if (referral.getForms() == null) continue;
+            for (var form : referral.getForms()) {
+                if (
+                    !four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(
+                        form.getSubModuleId()
+                    ) ||
+                    form.getAnswers() == null
+                ) continue;
+                for (var answer : form.getAnswers())
+                    if (
+                        four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(
+                            answer.getQuestionId()
+                        ) &&
+                        Arrays.asList("ADULT", "CHILD").contains(
+                            answer.getAnswer()
+                        )
+                    ) dentition = answer.getAnswer().toString();
+            }
+        }
+        if (
+            record.getActions().isEmpty() && record.getImages().isEmpty()
+        ) record.setDentition(dentition);
         return record;
     }
 
@@ -214,36 +273,24 @@ public class DentalService {
         ObjectId module,
         DentalScreeningData data
     ) {
-        var r = get(user, area, patient, module, true);
-        version(r, data.getVersion());
-        require(
-            r.getDentition().equals(data.getDentition()) ||
-                (r.getActions().isEmpty() && r.getImages().isEmpty()),
-            "پس از ثبت اقدام یا تصویر امکان تغییر دندان‌بندی نیست"
-        );
-        require(
-            !data.isDiseaseHistory() ||
-                (data.getDiseaseDescription() != null &&
-                    !data.getDiseaseDescription().trim().isEmpty()),
-            "شرح سابقه بیماری الزامی است"
-        );
-        r.setDentition(data.getDentition());
-        r.setReason(data.getReason());
-        r.setDiseaseHistory(data.isDiseaseHistory());
-        r.setDiseaseDescription(
-            data.isDiseaseHistory() ? data.getDiseaseDescription() : ""
-        );
-        r.setMedications(data.getMedications());
-        r.setImagingCount(data.getImagingCount());
-        if (data.isAcceptTerms() && r.getConsentAt() == null) {
-            r.setConsentText(CONSENT);
-            r.setConsentAt(LocalDateTime.now().toString());
-            r.setConsentBy(user.toString());
-            r.setConsentPatientName(
-                patients.findById(patient).map(Patient::getName).orElse("")
-            );
+        var dentalLock = DentalPatientLock.get(area, patient);
+        if (dentalLock != null) dentalLock.lock();
+        try {
+            var r = get(user, area, patient, module, true);
+            version(r, data.getVersion());
+            r.setImagingCount(data.getImagingCount());
+            if (data.isAcceptTerms() && r.getConsentAt() == null) {
+                r.setConsentText(CONSENT);
+                r.setConsentAt(LocalDateTime.now().toString());
+                r.setConsentBy(user.toString());
+                r.setConsentPatientName(
+                    patients.findById(patient).map(Patient::getName).orElse("")
+                );
+            }
+            return save(r);
+        } finally {
+            if (dentalLock != null) dentalLock.unlock();
         }
-        return save(r);
     }
 
     public static boolean validTooth(String dentition, Integer tooth) {
@@ -330,45 +377,55 @@ public class DentalService {
         DentalRecord.Action input,
         boolean delete
     ) {
-        var r = get(user, area, patient, module, true);
-        version(r, v);
-        var existing = r
-            .getActions()
-            .stream()
-            .filter(a -> Objects.equals(a.getId(), id))
-            .findFirst()
-            .orElse(null);
-        if (id != null && existing == null) throw error(
-            HttpStatus.NOT_FOUND,
-            "اقدام یافت نشد"
-        );
-        if (delete) r.getActions().remove(existing);
-        else {
-            require(r.getConsentAt() != null, "رضایت‌نامه باید ثبت شود");
-            validateAction(r, input);
-            input.setId(existing == null ? UUID.randomUUID().toString() : id);
-            input.setClinicianId(
-                existing == null ? user.toString() : existing.getClinicianId()
+        var dentalLock = DentalPatientLock.get(area, patient);
+        if (dentalLock != null) dentalLock.lock();
+        try {
+            var r = get(user, area, patient, module, true);
+            version(r, v);
+            var existing = r
+                .getActions()
+                .stream()
+                .filter(a -> Objects.equals(a.getId(), id))
+                .findFirst()
+                .orElse(null);
+            if (id != null && existing == null) throw error(
+                HttpStatus.NOT_FOUND,
+                "اقدام یافت نشد"
             );
-            input.setClinicianName(
-                existing == null
-                    ? users
-                          .findById(user)
-                          .map(u -> u.getName())
-                          .orElse("")
-                    : existing.getClinicianName()
-            );
-            input.setCreatedAt(
-                existing == null
-                    ? LocalDateTime.now().toString()
-                    : existing.getCreatedAt()
-            );
-            input.setUpdatedBy(user.toString());
-            input.setUpdatedAt(LocalDateTime.now().toString());
-            if (existing != null) r.getActions().remove(existing);
-            r.getActions().add(input);
+            if (delete) r.getActions().remove(existing);
+            else {
+                require(r.getConsentAt() != null, "رضایت‌نامه باید ثبت شود");
+                validateAction(r, input);
+                input.setId(
+                    existing == null ? UUID.randomUUID().toString() : id
+                );
+                input.setClinicianId(
+                    existing == null
+                        ? user.toString()
+                        : existing.getClinicianId()
+                );
+                input.setClinicianName(
+                    existing == null
+                        ? users
+                              .findById(user)
+                              .map(u -> u.getName())
+                              .orElse("")
+                        : existing.getClinicianName()
+                );
+                input.setCreatedAt(
+                    existing == null
+                        ? LocalDateTime.now().toString()
+                        : existing.getCreatedAt()
+                );
+                input.setUpdatedBy(user.toString());
+                input.setUpdatedAt(LocalDateTime.now().toString());
+                if (existing != null) r.getActions().remove(existing);
+                r.getActions().add(input);
+            }
+            return save(r);
+        } finally {
+            if (dentalLock != null) dentalLock.unlock();
         }
-        return save(r);
     }
 
     public DentalRecord upload(
@@ -380,64 +437,71 @@ public class DentalService {
         int tooth,
         MultipartFile file
     ) throws IOException {
-        var r = get(user, area, patient, module, true);
-        version(r, v);
-        require(validTooth(r.getDentition(), tooth), "دندان نامعتبر است");
-        require(
-            !file.isEmpty() && file.getSize() <= 10 * 1024 * 1024,
-            "حداکثر حجم تصویر ۱۰ مگابایت است"
-        );
-        byte[] bytes = file.getBytes();
-        String type =
-            bytes.length > 8 &&
-            bytes[0] == (byte) 137 &&
-            bytes[1] == 80 &&
-            bytes[2] == 78 &&
-            bytes[3] == 71
-                ? "image/png"
-                : bytes.length > 3 &&
-                    bytes[0] == (byte) 255 &&
-                    bytes[1] == (byte) 216
-                  ? "image/jpeg"
-                  : null;
-        require(type != null, "فقط تصاویر JPEG و PNG مجاز است");
-        try (
-            var stream = ImageIO.createImageInputStream(
-                new ByteArrayInputStream(bytes)
-            )
-        ) {
-            var readers = ImageIO.getImageReaders(stream);
-            require(readers.hasNext(), "تصویر نامعتبر است");
-            var reader = readers.next();
-            try {
-                reader.setInput(stream);
-                require(
-                    (long) reader.getWidth(0) * reader.getHeight(0) <= 40000000,
-                    "ابعاد تصویر بیش از حد است"
-                );
-                require(reader.read(0) != null, "تصویر نامعتبر است");
-            } finally {
-                reader.dispose();
-            }
-        }
-        var blob = new DentalImage();
-        blob.setId(UUID.randomUUID().toString());
-        blob.setRecordId(r.getId());
-        blob.setContentType(type);
-        blob.setBytes(bytes);
-        mongo.insert(blob);
-        var meta = new DentalRecord.Image();
-        meta.setId(blob.getId());
-        meta.setTooth(tooth);
-        meta.setContentType(type);
-        meta.setCreatedAt(LocalDateTime.now().toString());
-        meta.setUploadedBy(user.toString());
-        r.getImages().add(meta);
+        var dentalLock = DentalPatientLock.get(area, patient);
+        if (dentalLock != null) dentalLock.lock();
         try {
-            return save(r);
-        } catch (RuntimeException e) {
-            mongo.remove(blob);
-            throw e;
+            var r = get(user, area, patient, module, true);
+            version(r, v);
+            require(validTooth(r.getDentition(), tooth), "دندان نامعتبر است");
+            require(
+                !file.isEmpty() && file.getSize() <= 10 * 1024 * 1024,
+                "حداکثر حجم تصویر ۱۰ مگابایت است"
+            );
+            byte[] bytes = file.getBytes();
+            String type =
+                bytes.length > 8 &&
+                bytes[0] == (byte) 137 &&
+                bytes[1] == 80 &&
+                bytes[2] == 78 &&
+                bytes[3] == 71
+                    ? "image/png"
+                    : bytes.length > 3 &&
+                        bytes[0] == (byte) 255 &&
+                        bytes[1] == (byte) 216
+                      ? "image/jpeg"
+                      : null;
+            require(type != null, "فقط تصاویر JPEG و PNG مجاز است");
+            try (
+                var stream = ImageIO.createImageInputStream(
+                    new ByteArrayInputStream(bytes)
+                )
+            ) {
+                var readers = ImageIO.getImageReaders(stream);
+                require(readers.hasNext(), "تصویر نامعتبر است");
+                var reader = readers.next();
+                try {
+                    reader.setInput(stream);
+                    require(
+                        (long) reader.getWidth(0) * reader.getHeight(0) <=
+                            40000000,
+                        "ابعاد تصویر بیش از حد است"
+                    );
+                    require(reader.read(0) != null, "تصویر نامعتبر است");
+                } finally {
+                    reader.dispose();
+                }
+            }
+            var blob = new DentalImage();
+            blob.setId(UUID.randomUUID().toString());
+            blob.setRecordId(r.getId());
+            blob.setContentType(type);
+            blob.setBytes(bytes);
+            mongo.insert(blob);
+            var meta = new DentalRecord.Image();
+            meta.setId(blob.getId());
+            meta.setTooth(tooth);
+            meta.setContentType(type);
+            meta.setCreatedAt(LocalDateTime.now().toString());
+            meta.setUploadedBy(user.toString());
+            r.getImages().add(meta);
+            try {
+                return save(r);
+            } catch (RuntimeException e) {
+                mongo.remove(blob);
+                throw e;
+            }
+        } finally {
+            if (dentalLock != null) dentalLock.unlock();
         }
     }
 
@@ -471,20 +535,26 @@ public class DentalService {
         Long v,
         String id
     ) {
-        var r = get(user, area, patient, module, true);
-        version(r, v);
-        require(
-            r.getImages().removeIf(i -> id.equals(i.getId())),
-            "تصویر یافت نشد"
-        );
-        var saved = save(r);
-        mongo.remove(
-            Query.query(
-                Criteria.where("id").is(id).and("recordId").is(r.getId())
-            ),
-            DentalImage.class
-        );
-        return saved;
+        var dentalLock = DentalPatientLock.get(area, patient);
+        if (dentalLock != null) dentalLock.lock();
+        try {
+            var r = get(user, area, patient, module, true);
+            version(r, v);
+            require(
+                r.getImages().removeIf(i -> id.equals(i.getId())),
+                "تصویر یافت نشد"
+            );
+            var saved = save(r);
+            mongo.remove(
+                Query.query(
+                    Criteria.where("id").is(id).and("recordId").is(r.getId())
+                ),
+                DentalImage.class
+            );
+            return saved;
+        } finally {
+            if (dentalLock != null) dentalLock.unlock();
+        }
     }
 
     public byte[] consent(
@@ -562,8 +632,35 @@ public class DentalService {
                 "patientIdentifierType",
                 patientInfo == null ? null : patientInfo.getIdentifierType()
             );
+            for (String field : Arrays.asList(
+                "phone",
+                "fatherName",
+                "insurance",
+                "job",
+                "patientNo"
+            )) {
+                Object value =
+                    patientInfo == null
+                        ? null
+                        : field.equals("phone")
+                          ? patientInfo.getPhone()
+                          : field.equals("fatherName")
+                            ? patientInfo.getFatherName()
+                            : field.equals("insurance")
+                              ? patientInfo.getInsurance()
+                              : field.equals("job")
+                                ? patientInfo.getJob()
+                                : patientInfo.getPatientNo();
+                row.put(field, value);
+            }
             row.put("recepted", latest.isRecepted());
             row.put("turn", registration.getTurn());
+            row.put(
+                "receptionAt",
+                latest.getReceptedAt() == null
+                    ? null
+                    : latest.getReceptedAt().toString()
+            );
             row.put(
                 "referredAt",
                 (latest.getCreatedAt() != null
@@ -590,8 +687,34 @@ public class DentalService {
                     : ++waitingPosition
             );
         }
+        var unique = new LinkedHashMap<String, Set<String>>();
+        var clinicianPatients = new HashMap<String, Set<String>>();
+        var clinicianActions = new HashMap<String, Map<String, Set<String>>>();
         var counts = new LinkedHashMap<String, Long>();
         var clinicians = new LinkedHashMap<String, Map<String, Object>>();
+        var assigned = AreaUtils.findArea(
+            trips.findByAreaId(area).orElseThrow(),
+            area
+        )
+            .getModules()
+            .stream()
+            .filter(m -> module.equals(m.getModuleId()))
+            .findFirst()
+            .orElseThrow();
+        if (
+            assigned.getMembers() != null
+        ) for (var id : assigned.getMembers()) {
+            var clinician = new LinkedHashMap<String, Object>();
+            clinician.put(
+                "name",
+                users
+                    .findById(id)
+                    .map(u -> u.getName())
+                    .orElse("")
+            );
+            clinician.put("count", 0L);
+            clinicians.put(id.toString(), clinician);
+        }
         for (var r : mongo.find(
             Query.query(
                 Criteria.where("areaId")
@@ -605,6 +728,18 @@ public class DentalService {
                 if (
                     !a.isDone() || !within(a.getCreatedAt(), from, to)
                 ) continue;
+                unique
+                    .computeIfAbsent(a.getType(), key -> new HashSet<>())
+                    .add(r.getPatientId());
+                clinicianPatients
+                    .computeIfAbsent(a.getClinicianId(), key -> new HashSet<>())
+                    .add(r.getPatientId());
+                clinicianActions
+                    .computeIfAbsent(a.getClinicianId(), key ->
+                        new LinkedHashMap<>()
+                    )
+                    .computeIfAbsent(a.getType(), key -> new HashSet<>())
+                    .add(r.getPatientId());
                 counts.merge(a.getType(), 1L, Long::sum);
                 var c = clinicians.computeIfAbsent(a.getClinicianId(), key -> {
                     var m = new LinkedHashMap<String, Object>();
@@ -614,7 +749,24 @@ public class DentalService {
                 });
                 c.put("count", (Long) c.get("count") + 1);
             }
+        var patientCounts = new LinkedHashMap<String, Integer>();
+        unique.forEach((type, ids) -> patientCounts.put(type, ids.size()));
+        clinicians.forEach((id, value) -> {
+            value.put(
+                "patientCount",
+                clinicianPatients
+                    .getOrDefault(id, Collections.emptySet())
+                    .size()
+            );
+            var breakdown = new LinkedHashMap<String, Integer>();
+            clinicianActions
+                .getOrDefault(id, Collections.emptyMap())
+                .forEach((type, ids) -> breakdown.put(type, ids.size()));
+            value.put("patientsByAction", breakdown);
+        });
         var result = new LinkedHashMap<String, Object>();
+        result.put("total", rows.size());
+        result.put("patientsByAction", patientCounts);
         result.put("patients", rows);
         result.put("received", received);
         result.put("waiting", rows.size() - received);

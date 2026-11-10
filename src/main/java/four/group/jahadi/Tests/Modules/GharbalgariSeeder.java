@@ -23,7 +23,9 @@ public class GharbalgariSeeder {
                                         General.make("غربالگری پایه", moduleIds.get("پزشک عمومی")),
                                         Sight.make("غربالگری پایه", moduleIds.get("غربالگری دوم بینایی")),
                                         Audiologists.make("غربالگری پایه", moduleIds.get("شنوایی")),
-                                        Mama.make("غربالگری پایه", moduleIds.get("متخصص زنان"))
+                                        Mama.make("غربالگری پایه", moduleIds.get("متخصص زنان")),
+                                        DentalScreening.make(),
+                                        four.group.jahadi.Tests.Modules.SubModules.ExternalReferral.make("غربالگری پایه")
                                 )
                         )
                         .isReferral(true)

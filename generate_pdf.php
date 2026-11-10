@@ -46,7 +46,13 @@ try {
     ]);
 
     $html = file_get_contents($inputFile);
-    $mpdf->WriteHTML($html);
+    // Builders can mark complete layout blocks to avoid PCRE limits on long
+    // reports containing embedded artwork. Existing documents remain one chunk.
+    foreach (explode('<!--pdf-chunk-->', $html) as $chunk) {
+        if (trim($chunk) !== '') {
+            $mpdf->WriteHTML($chunk);
+        }
+    }
     $mpdf->Output($outputFile, \Mpdf\Output\Destination::FILE);
 
     exit(0);

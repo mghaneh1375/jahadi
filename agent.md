@@ -376,3 +376,74 @@ These observations were not changed as part of the documentation task:
 - Validation: 17 focused backend tests passed without skips, including disposable-MongoDB inventory joins and bookmark ownership; 14 focused frontend checks passed, including laboratory sets and pharmacy regressions. No deployment or live data access.
 
 - The isolated CRACO production build passed at `/tmp/asar-lab-bookmarks-build` with existing application warnings. Frontend Git has pre-existing empty objects that prevent a full repository diff; targeted diffs for the affected implementation files were readable. No Git repair was attempted.
+
+
+## Frontend action sizing preference (2026-11-04)
+
+- User explicitly prefers ordinary form and dialog action buttons to match the existing compact buttons. Avoid the wide default of `AsarButton`: use content width (`width: "auto"`), compact padding and typography, and wrap adjacent actions on narrow screens. Check save/bookmark actions and dialog apply/delete/retry/close controls together. Use full-width actions only when the surrounding screen already calls for them or the user requests them. This rule is also recorded in the frontend `AGENTS.md` and `agent.md`; laboratory actions have been adjusted accordingly.
+
+
+## Laboratory deletion IDs (2026-11-05)
+
+- `Library` passes parsed `areaId` and `patientId` directly to `TableLibray`. Deletion uses those props and `moduleId`; never split the query string by position, since that includes parameter names and depends on ordering. The DELETE endpoint remains unchanged. Rows are removed only after a successful response. Seven focused laboratory UI tests passed, including correct deletion IDs, context updates, and failure retention.
+
+
+## Optional pharmacy prescription description (2026-11-05)
+
+- User chose pharmacy-only entry and read-only display in the saved patient prescription table. `DrugInParvande` shows a compact multiline `توضیحات (اختیاری)` input only in its existing `pharmacy` permission mode; doctor-module forms and bookmark dialogs have no new description controls/columns.
+- The field binds to existing `data.description` and uses the existing pharmacy prescription endpoint. `AdviceDrugData` already allows an optional description up to 1000 characters, `adviceByPharmacy` already persists it, and prescription queries return it. No backend/schema change or migration was necessary. This is prescription `description`, separate from dispensing `giveDescription`; drug bookmarks remain unchanged.
+- UI prevents submitting more than 1000 characters, allows blanks, clears on successful save, and retains the draft after failure. The pharmacy table wraps saved descriptions, preserves line breaks, and shows an em dash for missing/blank values. Existing compact actions are retained.
+- Verification: all 15 focused pharmacy UI checks passed, including empty input, description submission/display, maximum-length validation, failure retention, older records, doctor forms and bookmark dialogs. No live data or deployment was used.
+
+- The isolated CRACO production build passed at `/tmp/asar-pharmacy-description-build` with existing application warnings. No served build was replaced.
+
+
+## Patient journey timeline and reception access (2026-11-05)
+
+- User supplied a replacement journey design: connected teal RTL timeline with module icons, reception status and referral date/time. `PatientJourneyRow` now adds `moduleIcon`, `recepted`, and `referAt` (the referral’s original `createdAt`). `receptionAt` remains in JSON for compatibility but is no longer the timeline/PDF date. No stored schema change or migration is required.
+- This supersedes the earlier journey filtering/order: every referral is included, including waiting referrals without forms/reception. Keep one entry per filled submodule (earliest duplicate form and original doctor), or one module-only entry without forms. Order by referral time descending, nulls last, with existing first-fill/ID tie-breaks. Reception status comes directly from `recepted`, independently of saved forms or a retained reception timestamp. PDF adds reception status and uses referral time while retaining first-fill metadata.
+- `/var/www/asar` reuses `PatientJourneyAction` in the general reception table (`TablePatient`), both module reception queues (`TableQarbal`) and dental queues (`DentalDashboard`). Pass `patientInfo.id`/`patientId`, not the registration ID. Journey actions open the same dialog directly and do not navigate into the clinical record. No clinical-record permissions were expanded; active area membership and historical owner/group restrictions remain unchanged.
+- The dialog uses three timeline steps per desktop row with a connecting SVG track; phones use a vertical track. Existing icon-font module classes have a medical-icon fallback. Keep submodule and first-fill metadata, show pending/received labels, highlight the newest entry and retain retry/empty/download states. Named close controls and compact actions are available. Visual tests used synthetic fixtures only.
+- Validation: full isolated backend suite passed **412 tests, 0 failures/errors/skips**, and **16 focused frontend tests** passed across journey, reception access, patient-header and dental suites. Isolated production build passed at `/tmp/asar-journey-redesign-build` with existing warnings. Chrome verified five steps, reception statuses and no horizontal dialog/content overflow at 1242, 390 and 320px; temporary screenshots are in `/tmp/journey-redesign-browser`. Synthetic 160-row PDF rendering was also exercised through installed mPDF. No deployment, served build replacement or live patient access occurred. Pre-existing frontend Git empty-object errors remain unrelated; no Git repair was attempted.
+
+- Journey timeline rendering correction (2026-11-05): `/var/www/asar` now explicitly applies icomoon to both module-icon elements and pseudo-elements because the global Vazirmatn rule otherwise replaces the glyph font. The desktop connector is measured from rendered row bounds and routed through an inter-row gap, adapting to wrapped labels, font loads and window resizing; mobile retains its vertical track. API/report data and authorization are unchanged.
+
+
+## Illustrated patient journey PDF (2026-11-05)
+
+- The journey download now uses `Service/Area/pdfExport/PatientJourneyPdfBuilder.java`: three RTL steps per printed row, teal connecting paths, original module icons, newest-step highlighting and received/waiting labels. Patient/area/trip identity, referral time, doctor, submodule and first-fill metadata remain included. Empty journeys retain their empty state, and rows preserve the authorized JSON journey order.
+- Each row's text has automatic height in its own table cells; the connecting artwork occupies separate cells below the text. Complete row bands avoid page splitting. Long reports retain page numbers and all steps; missing icons use the stethoscope glyph. User strings remain HTML-escaped.
+- PDF artwork is rendered headlessly in Java as high-resolution embedded PNGs using the bundled IcoMoon font (`src/main/resources/fonts/journey-icomoon.ttf`) and `patient-journey-icons.properties`. These are copied/mapped from the existing Asar icon assets; refresh them together if that icon font changes. No runtime access to the frontend repository is required. This avoids PHP SVG support, which was unavailable here because PHP lacks DOMDocument; no new PHP packages were installed.
+- `generate_pdf.php` recognizes optional `<!--pdf-chunk-->` boundaries and feeds complete blocks to mPDF individually. This avoids the renderer’s PCRE limit on long image-rich reports; documents without markers remain a single block. Deploy the updated script alongside the backend assets when deploying this feature.
+- Runtime verification used synthetic data: a seven-step report with long Persian labels, known/unknown icons and both reception states rendered on one A4 page; 160 steps rendered across 11 pages (about 124 KiB), with every step number present and all text within page bounds. Ordinary unmarked PDF HTML also rendered successfully. Temporary previews remain under `/tmp`; no live patient data or deployment was used.
+
+- Final PDF-timeline validation: the full isolated backend suite passed **413 tests, 0 failures/errors/skips**; PHP syntax validation passed. Existing unrelated work and server configuration were preserved.
+
+- Journey PDF typography follow-up (2026-11-05): print steps use a consistent font hierarchy, darker detail text, explicit line spacing and RTL metadata label/value rows. Dates have dedicated LTR cells, doctor names have their own row, and first-fill times share the same metadata type size. These replace the previous tightly stacked centered detail lines. The frontend hides the PDF download action until nonempty journey results have loaded successfully. Focused validation passed 26 backend journey checks and seven UI checks; synthetic long-label PDF previews were inspected.
+
+
+## Dental Excel exports (2026-11-09)
+
+- Area-wide, dental-module-only, and patient Excel downloads now include a dental registration summary and a separate `اقدامات دندانپزشکی` sheet. Dental dispatch uses module `kind`; clinical data is read from `dental_record`, not dynamic answers. The detail sheet preserves one row per saved action, including pending and repeated actions; whole-mouth actions count once.
+- Summary rows retain existing patient identity fields, trip/area context, scoped latest reception status, screening, consent date/status, separate manual/uploaded image counts, completed/pending totals, numbered prescriptions, and existing external-referral answers. Detail rows include tooth, action, status, material/surfaces/canals/surgery, notes, clinician snapshot and Jalali date. Images are not embedded and image bytes are not queried.
+- Patient downloads pass authenticated caller context for dental data. Administrators, authorized report groups, area owners and assigned dental responsibles can export the relevant dental registrations; secretary-only/unrelated callers cannot retrieve clinical rows through this addition. Existing non-dental report behavior and download URLs remain unchanged. Historical area exports do not require a started area.
+- `DentalExcelWriter` provides RTL sheets, filters, frozen headers, wrapped text, numeric counts, and unique action-sheet names. No stored records or schema were changed.
+- Validation: full disposable-MongoDB backend suite passed 416 tests, zero failures/errors/skips. New tests reopen generated workbooks, cover area/module/patient download integration, absent dynamic forms, unauthorized access, repeated/pending/whole-mouth actions, counts and sheet-name collisions. A synthetic two-sheet review workbook was generated at `/tmp/dental-excel-review.xlsx`. No live patient records or deployment were used.
+
+
+## Dental dashboard redesign (2026-11-10)
+
+- The single dental dashboard reuses the shared Main header and has two segmented RTL tabs: `جدول بیماران` (default) and `رصد اردو`. Patient queues retain reception/cancellation, queue positions, journey access and received-only clinical links. Visited panels stay mounted so filters/sorting survive tab switches; area/module changes reset tab state. No date/back/manual-refresh controls were restored.
+- The monitoring tab follows the supplied reference with three visitor cards, eight teal treatment cards, and a shared CustomTable clinician breakdown. Shared card components are reused; responsive grids and mobile tables prevent page-level horizontal overflow.
+- User confirmed treatment cards/columns count unique patients with completed actions, not teeth or recorded occurrences. The API adds `total`, `patientsByAction`, and clinician `patientCount`/`patientsByAction`, retaining existing action totals and payload fields. Each clinician's patient set is independent; row totals may overlap when clinicians treat the same patient. Pending actions do not contribute. Assigned responsibles appear at zero activity; historical action contributors remain included. No per-clinician waiting/reception attribution or assignment workflow was introduced. Excel totals remain recorded-action counts.
+- Validation: eleven dental MongoDB checks and six focused dashboard UI checks passed, as did the isolated CRACO production build. Synthetic Chrome checks passed at 1242, 768, 390 and 320px, including both tab panels, retention on switching, statistics visibility and no page-level horizontal overflow. Pre-existing frontend Git empty-object errors were not repaired. No live patient data, served build replacement or deployment was used.
+
+## Dental screening ownership and queue alignment (2026-11-10)
+
+- Dental screening now belongs to basic screening (`غربالگری پایه`) as `غربالگری دندانپزشکی`, with dentition, visit reason, disease history/description and medications. External referrals also belong to basic screening. Dentistry retains consent, imaging, treatment, prescriptions and internal referrals. Existing dynamic forms/export paths handle basic-screening answers. Dental Excel summary excludes relocated screening columns.
+- Dental setup now installs/updates both definitions idempotently without running the destructive module seeder; existing unrelated basic-screening sections are preserved. No patient-data migration/backfill is performed, per user instruction; test records will be removed manually.
+- Reception's persisted `ageType` supplies default dentition; an explicit dental-screening selection in the same registration overrides it. Once actions/images exist, dentition is locked. Consent/image saves ignore screening fields. Screening/clinical writes share a bounded patient lock within one application instance; multi-instance coordination would require a distributed lock/transaction before scaling horizontally.
+- Dental patient queues reuse TableQarbal/CustomTable and shared search, full width and compact headings. Separate search and ten-row pagination work on desktop/mobile. Dashboard response now includes phone, father name, insurance, occupation, record number and reception timestamp. Waiting rows still have no clinical record link.
+
+- Validation for this change: full disposable-MongoDB suite passed 419 tests; a subsequent focused run passed 13 tests including new same-patient concurrency and persisted `registrationId` query assertions. Focused UI suite passed 20 checks. Isolated CRACO production build passed with existing warnings. No served build, live records or deployment were changed.
+- Synthetic Chrome checks passed for both monitoring and patient queues at 1242, 768, 390 and 320px, with two independent search inputs and no page-level horizontal overflow. The temporary harness used synthetic API fixtures only.

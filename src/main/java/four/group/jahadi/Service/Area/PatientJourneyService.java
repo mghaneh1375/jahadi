@@ -9,8 +9,7 @@ import four.group.jahadi.Models.Area.*;
 import four.group.jahadi.Repository.*;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
 import four.group.jahadi.Service.Area.pdfExport.PhpPdfConverter;
-import static four.group.jahadi.Utility.Utility.date;
-import static four.group.jahadi.Utility.Utility.escape;
+import four.group.jahadi.Service.Area.pdfExport.PatientJourneyPdfBuilder;
 import static four.group.jahadi.Utility.Utility.id;
 import static four.group.jahadi.Utility.Utility.contains;
 import static four.group.jahadi.Utility.Utility.safe;
@@ -74,7 +73,6 @@ public class PatientJourneyService {
 
         for (PatientReferral referral : referrals) {
             List<PatientForm> forms = safe(referral.getForms());
-            if (forms.isEmpty() && !referral.isRecepted() && referral.getReceptedAt() == null) continue;
             Module module = definitions.get(referral.getModuleId());
             Map<ObjectId, PatientForm> first = new LinkedHashMap<>();
             for (PatientForm form : forms) {
@@ -87,7 +85,7 @@ public class PatientJourneyService {
         }
 
         Comparator<LocalDateTime> dates = Comparator.nullsLast(Comparator.reverseOrder());
-        result.sort(Comparator.comparing(PatientJourneyRow::getReceptionAt, dates)
+        result.sort(Comparator.comparing(PatientJourneyRow::getReferAt, dates)
                 .thenComparing(PatientJourneyRow::getFillFormAt, dates)
                 .thenComparing(r -> Objects.toString(r.getReferralId(), ""))
                 .thenComparing(r -> Objects.toString(r.getSubModuleId(), "")));
@@ -104,6 +102,9 @@ public class PatientJourneyService {
                 .referralId(id(r.getId()))
                 .moduleId(id(r.getModuleId()))
                 .moduleName(module == null ? "نامشخص" : module.getName())
+                .moduleIcon(module == null ? null : module.getIcon())
+                .recepted(r.isRecepted())
+                .referAt(r.getCreatedAt())
                 .subModuleId(form == null ? null : id(form.getSubModuleId()))
                 .subModuleName(form == null ? null : sub == null ? "نامشخص" : sub.getName())
                 .doctorId(form == null ? null : id(form.getDoctorId()))
@@ -120,18 +121,6 @@ public class PatientJourneyService {
     }
 
     public static String html(Patient patient, String trip, String area, List<PatientJourneyRow> rows) {
-        StringBuilder out = new StringBuilder("<html dir='rtl'><head><meta charset='UTF-8'><style>body{font-family:vazirmatn;direction:rtl;font-size:11pt}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:6px}thead{display:table-header-group}</style></head><body><htmlpagefooter name='journeyFooter'><div style='text-align:center'>{PAGENO} / {nbpg}</div></htmlpagefooter><sethtmlpagefooter name='journeyFooter' value='on'/><h2>گزارش مسیر بیمار</h2>");
-        out.append("<p>").append(escape(patient.getName())).append(" | شماره پرونده: ")
-                .append(escape(patient.getPatientNo())).append("</p><p>اردو: ").append(escape(trip))
-                .append(" | منطقه: ").append(escape(area)).append("</p>");
-        out.append("<table><thead><tr><th>بخش</th><th>زیربخش</th><th>پزشک</th><th>زمان پذیرش</th><th>اولین ثبت فرم</th></tr></thead><tbody>");
-        for (PatientJourneyRow r : rows) {
-            out.append("<tr>");
-            for (String value : Arrays.asList(r.getModuleName(), r.getSubModuleName(), r.getDoctorName(), date(r.getReceptionAt()), date(r.getFillFormAt())))
-                out.append("<td>").append(escape(value)).append("</td>");
-            out.append("</tr>");
-        }
-        if (rows.isEmpty()) out.append("<tr><td colspan='5'>مراجعه‌ای ثبت نشده است</td></tr>");
-        return out.append("</tbody></table></body></html>").toString();
+        return PatientJourneyPdfBuilder.html(patient, trip, area, rows);
     }
 }
