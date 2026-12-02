@@ -31,6 +31,9 @@ public class SubModule {
 
     private String name;
 
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String semanticKey;
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<Question> questions;
 

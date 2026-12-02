@@ -7,7 +7,7 @@ The dental module has dedicated clinical storage and an SVG tooth chart. Existin
 1. Deploy the coordinated backend and frontend changes through the normal release process.
 2. As an administrator, call `POST /api/admin/module/setupDental` once. Repeating it returns the same definition. It does not attach the module to any area or change existing definitions.
 3. Add `دندانپزشکی` through the existing area configuration screen and assign responsible staff and secretaries normally.
-4. Register/refer/receive patients with the existing workflow. Open the dental patient tab for screening, consent, examination images, and treatment. The dental sidebar has one entry to `/dental-dashboard?areaId=…&moduleId=…`. Old dental `/module?<moduleId>?<tab>` bookmarks redirect there; other modules keep their generic queues.
+4. Register/refer/receive patients with the existing workflow. Open standalone dental screening for screening answers; use dentistry for consent, examination images, and treatment. The dental sidebar has one entry to `/dental-dashboard?areaId=…&moduleId=…`. Old dental `/module?<moduleId>?<tab>` bookmarks redirect there; other modules keep their generic queues.
 
 No existing patient data migration, automatic startup seeding, live data access, deployment, or paid asset license is required. Do not rerun the destructive legacy module seeder to activate dentistry.
 
@@ -34,3 +34,46 @@ Backend regression tests cover FDI/action rules, real Mongo persistence and opti
 Run the existing explicit admin dental setup operation to refresh module definitions. It adds dental screening and external referrals to `غربالگری پایه`, preserves unrelated basic-screening sections, and removes dental external-referral sections. Fresh seed definitions include the same sections. No patient records are migrated; remove disposable test records manually if necessary.
 
 Dentition defaults to reception `ageType`, with a registration-scoped screening override. Clinical actions/images lock dentition. Consent and imaging saves do not write screening answers. Dynamic forms and basic-screening Excel reports own the relocated answers; dental Excel retains clinical data and consent. Concurrent screening/clinical writes are serialized within the application instance; this lock does not coordinate multiple backend instances.
+
+## Complete saved-data patient report
+
+`GET /api/region/dental/{area}/{module}/{patient}/report.pdf` downloads the complete Persian RTL A4 dental report. It requires authentication and clinical reader access (area owner or assigned dental clinician), plus this area's patient registration and dental referral. Reception-only staff cannot export it. Historical/ended areas are permitted. Export is read-only and can report an empty clinical record without creating one. The response is an `application/pdf` attachment named `dental-report.pdf`, with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+The report includes:
+
+- Patient identity, insurance, phone, date-only Jalali birthday, age at report time, trip/area and each saved dental referral/reception visit; report and event timestamps use Jalali dates.
+- Dental answers from standalone dental screening and recording clinician/time. Meaningful older dental-record screening fields remain separately labeled. No consent or imaging save is treated as a screening answer.
+- A high-resolution Java2D chart matching `ToothChart.jsx` geometry, adult/primary FDI order, pastel action bands, pending hatching, all-teeth actions, image markers and a full color/status legend. Repeated actions remain separate in completed and pending detail sections, including tooth/scope, material/surfaces/canals/surgery, notes, original clinician snapshot, available specialty/field and creation/edit metadata.
+- Full saved consent text, saved patient name, recorder and time, or an explicit absent state; the separate `consent.pdf` endpoint and UI action remain available.
+- Dental prescriptions with dosing, quantity, notes and available dispensing details; basic-screening and retained dental external-referral forms, status dates and saved service/contact/payment follow-up when present. Historical dental forms whose definitions were removed retain their saved answers under question identifiers.
+- Every saved photo, ordered by tooth and upload time with uploader/date captions, two slots per page. Photos are decoded/subsampled into bounded JPEG copies (up to 1200 × 850 pixels), preserving aspect ratio and stored originals. Missing, corrupt or foreign-record image bytes produce localized placeholders; database and PDF conversion failures still fail the request.
+
+Internal referrals are excluded entirely from the dental PDF. Existing data does not identify their source module. Original action clinician names use their saved snapshots; specialty uses the available current `User.field`, because no historical specialty snapshot exists. No new schema or migration is required.
+
+The dental shared header exposes a compact `دانلود گزارش کامل PDF` control on every tab, beside the dental-dashboard link. It downloads through the authenticated Axios blob client, shows pending/error states, supports retry and ignores stale patient responses. Temporary anchors and blob URLs are cleaned up. Draft consent, imaging and treatment values are not submitted by downloading.
+
+The implementation reuses `generate_pdf.php` and its `<!--pdf-chunk-->` protocol. All saved text is escaped; page headers identify the patient/record and page footers show current/total pages. The configured PHP/mPDF runtime, bundled Persian fonts and writable temporary directory are required. Conversion exit failures, timeouts, missing files and non-PDF output propagate as errors; temporary input/output/process-log files are removed.
+
+### Report verification
+
+- Backend: `python3 scripts/test-backend.py -Ddental.pdf.renderDir=/tmp/dental-pdf-artifacts` runs all tests against disposable loopback MongoDB with JDK 11 and emits synthetic long adult/child HTML/PDF/chart artifacts. Coverage includes actual authenticated endpoint headers, owner/clinician versus secretary access, ended areas, registration/referral and patient/area/module isolation, repeated actions, escaping, Jalali birthday, consent absence, bounded image copies, corrupt/missing/foreign image handling and real PHP conversion failures/timeouts. The full run passed 434 tests without failures, errors or skips.
+- Frontend: from `/var/www/asar`, run `CI=true npx craco test --watchAll=false --runInBand --runTestsByPath src/api/dental.test.js src/components/areaManager/parvandeh/dental/DentalReportDownload.test.jsx src/components/areaManager/parvandeh/dental/DentalModule.test.jsx` (22 passing checks). These cover the authenticated blob endpoint, all-tab report access, absence of the separate consent action, compact sizing, loader/double-click prevention, error/retry behavior, invalid payloads, stale contexts and URL cleanup.
+- Isolated production build: `BUILD_PATH=/tmp/asar-dental-pdf-build npm run cbuild`. Real synthetic PDFs were checked with `pdfinfo`, `pdfimages`, `pdftotext` and raster previews, including long text and two-photo appendix pages. The build passes with existing application/tooling warnings. No live data, deployment or migrations were performed.
+
+PDF presentation: patient/visit details use a three-column RTL grid; completed and planned actions use separate repeating-header tables with fixed column proportions. The small treatment-color legend occupies one line. Persisted UUID image IDs and recordId/bytes mapping are covered by a real Mongo-to-mPDF photo-XObject regression. Synthetic photos embed correctly; no missing-photo production cause was established.
+
+
+## Dental PDF branding and attachments (2026-11-13)
+
+Dental PDFs exclude the tooth-photo appendix and never query/decode stored DentalImage payloads. Uploads, clinical UI, image counts and tooth-chart markers remain unchanged. The first page uses separately cropped original left/right logos from the supplied reference, bundled under resources/pdf, with selectable Persian center text and a dividing rule. Crops preserve source detail/aspect ratio at modest print sizes; later pages retain the compact patient header. This supersedes earlier photo-embedding documentation.
+
+
+## Standalone dental screening and report cleanup (2026-11-17)
+
+This supersedes the 2026-11-10 screening ownership notes. Dental setup creates an independent dynamic `غربالگری دندانپزشکی` module under screening, containing a screening section and external referrals. Basic screening no longer contains the dental additions. Module/section/question IDs are generated, while persisted `semanticKey` values (`DENTAL`, `DENTAL_SCREENING`, `DENTITION`) identify clinical roles independently of display names. Setup preserves administrator-edited definitions and IDs; the module seeder retains existing dental definitions before its legacy destructive rebuild of other modules. Run the existing admin dental setup command to configure definitions, then explicitly assign standalone screening and staff to areas. No patient-answer migration or automatic assignment occurs.
+
+The screening section targets the stored dentistry ID through the existing referral button. Referral requires destination assignment, preserves duplicate-waiting safeguards and creates a waiting referral without saving draft answers. Dentition resolution and clinical locking read database definitions and same-registration answers. Reception age remains the default. PDF reporting loads stored definitions rather than executing seed builders. The complete report retains saved consent text/name/recorder/date; the separate consent PDF endpoint and UI are removed.
+
+Dental received rows open Parvandeh by double-click or Enter, with an explicit mobile view action. Waiting rows do not navigate, and journey/reception controls are excluded. CustomTable handlers remain optional. The first-page report header uses independently bundled logos and an exact pixel crop of the supplied center calligraphy, followed by the reference's bordered three-column patient block. Tooth photos remain excluded.
+
+Validation (2026-11-17): complete disposable-Mongo suite passed 437 tests; final semantic-key/header rerun passed 39 tests. All 29 focused frontend tests and isolated CRACO build passed (existing repository warnings). Actual adult/child mPDF reports were generated and first-page rasters inspected under `/tmp/dental-final-pdf`. No live data, deployment or area assignment changes occurred.

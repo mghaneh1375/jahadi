@@ -48,6 +48,31 @@ public class JwtTokenProvider {
                 .compact();
     }
 
+    public String createPatientToken(String identifier, ObjectId patientId) {
+        Claims claims = Jwts.claims().setSubject(identifier);
+        claims.put("id", patientId.toHexString());
+        claims.put("groupId", null);
+        claims.put("roles", List.of(new SimpleGrantedAuthority("PATIENT")));
+        claims.put("patientToken", true);
+        long now = blacklist.patientTokenIssuedAt(patientId);
+        claims.put("issuedAtMillis", now);
+        return Jwts.builder().setClaims(claims).setId(UUID.randomUUID().toString())
+            .setIssuedAt(new Date(now)).setExpiration(new Date(now + 86400000L))
+            .signWith(SignatureAlgorithm.HS256, myUserDetails.getSharedKeyBytes()).compact();
+    }
+
+    public void revokePatientTokens(ObjectId id) { blacklist.revokePatientTokens(id); }
+
+    public Claims patientClaims(String token) {
+        try {
+            Claims claims = Jwts.parser().setSigningKey(myUserDetails.getSharedKeyBytes()).parseClaimsJws(token).getBody();
+            if (!Boolean.TRUE.equals(claims.get("patientToken")) || blacklist.isRevoked(claims)) throw new IllegalArgumentException();
+            return claims;
+        } catch (Exception e) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "ورود مجدد لازم است");
+        }
+    }
+
     Authentication getAuthentication(String token) {
         UserDetails userDetails = myUserDetails.loadUserByUsername(token);
         return new UsernamePasswordAuthenticationToken(userDetails, "", userDetails.getAuthorities());

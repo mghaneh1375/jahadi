@@ -100,7 +100,7 @@ class AreaLaboratoryReportTest {
             assertEquals("مامایی", workbook.getSheetName(3));
             assertEquals(LAB_SHEET, workbook.getSheetName(4));
             Sheet sheet = workbook.getSheet(LAB_SHEET);
-            assertTrue(sheet.isRightToLeft());
+            assertFalse(sheet.isRightToLeft());
             assertEquals(5, sheet.getPhysicalNumberOfRows());
             assertRow(sheet.getRow(0), "نام بیمار", "کدملی/اتباع بیمار", "شماره پرونده", "شماره همراه",
                     "نام آزمایش", "بخش درخواست‌کننده", "پزشک درخواست‌کننده", "زمان درخواست", "علت درخواست");

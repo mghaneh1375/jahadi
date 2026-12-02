@@ -40,6 +40,7 @@ public class ModuleSeeder {
 
         ModuleSeeder.moduleRepository = moduleRepository;
         List<Module> all = moduleRepository.findAll();
+        newItems.clear();
         moduleIds = new HashMap<>();
 
         addModule(ParaClinic.seed());
@@ -62,6 +63,10 @@ public class ModuleSeeder {
 
         addModule(Physiotherapy.seed());
 
+        for (Module definition : all) {
+            if ("DENTAL".equals(definition.getKind()) || "DENTAL_SCREENING".equals(definition.getSemanticKey()))
+                newItems.add(definition);
+        }
         moduleRepository.deleteAll(all);
         moduleRepository.saveAll(newItems);
     }

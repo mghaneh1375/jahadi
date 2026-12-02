@@ -51,7 +51,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
             "/api/user/resetPassword",
             "/api/drug/removeRedundants",
             "/api/signup/**",
-            "/api/admin/command/moduleSeeder"
+//            "/api/admin/command/moduleSeeder"
     };
 
     @Override
@@ -71,6 +71,9 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .and();
 
         http.authorizeRequests()
+                .antMatchers("/api/patient/auth/login", "/api/patient/auth/availability", "/api/patient/auth/set-password").permitAll()
+                .antMatchers("/api/patient/auth/password", "/api/patient/auth/logout").hasAuthority("PATIENT")
+                .antMatchers("/api/patient/**").hasAuthority("PATIENT")
                 .antMatchers(AUTH_WHITELIST).permitAll()
                 .antMatchers("/api/admin/**").hasAuthority("ADMIN")
                 .antMatchers("/api/report/**").hasAuthority("REPORTER")
@@ -80,7 +83,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .antMatchers("/api/area/**").hasAnyAuthority("ADMIN", "GROUP")
                 .antMatchers("/api/jahadgar/**").hasAnyAuthority("ADMIN", "GROUP", "JAHADI")
                 .anyRequest()
-                .authenticated()
+                .access("isAuthenticated() and !hasAuthority('PATIENT')")
         ;
 
         http.addFilterBefore(

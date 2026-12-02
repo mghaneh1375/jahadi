@@ -159,6 +159,50 @@ class MultiAnswerExcelReportTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"area", "module", "patient"})
+    void skipsMalformedAnswersWhileRetainingValidWorkbookValues(String exportType) throws Exception {
+        SimpleQuestion ordinary = field("Ordinary answer", AnswerType.TEXT);
+        SimpleQuestion choice = field("Choice answer", AnswerType.TICK);
+        choice.setOptions(List.of(new PairValue("YES", "Selected")));
+        SimpleQuestion unanswered = field("Unanswered", AnswerType.TEXT);
+        TableQuestion table = table("Table");
+        actionSection.setQuestions(List.of(ordinary, choice, unanswered, table, actionGroup));
+        actionForm.setAnswers(Arrays.asList(
+                PatientAnswer.builder().answer("Missing question ID").build(),
+                null,
+                PatientAnswer.builder().questionId(new ObjectId()).answer("Unknown question").build(),
+                answer(ordinary, null), answer(choice, null), answer(table, null), answer(unanswered, null),
+                answer(ordinary, "Kept"), answer(choice, "YES"), answer(table, "Row one__Row two"),
+                answer(action, "Repeated"), answer(count, 0)));
+        try (Workbook workbook = export(exportType)) {
+            Sheet sheet = workbook.getSheet(module.getName());
+            assertColumn(sheet, "Ordinary answer", "Kept");
+            assertColumn(sheet, "Choice answer", "Selected");
+            assertColumn(sheet, "Unanswered");
+            int valueColumn = column(sheet, "Unanswered") + 2;
+            assertEquals("Row one", text(sheet, 3, valueColumn));
+            assertEquals("Row two", text(sheet, 4, valueColumn));
+            assertColumn(sheet, "نام اقدام", "1) Repeated");
+            assertColumn(sheet, "تعداد جلسات", "1) 0");
+            assertColumn(sheet, "شماره جلسه", "1) 1\n2) 2");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"area", "module", "patient"})
+    void exportsOrdinaryQuestionsWithMissingAnswerList(String exportType) throws Exception {
+        SimpleQuestion ordinary = field("Ordinary answer", AnswerType.TEXT);
+        actionSection.setQuestions(List.of(ordinary, actionGroup));
+        actionForm.setAnswers(null);
+        try (Workbook workbook = export(exportType)) {
+            Sheet sheet = workbook.getSheet(module.getName());
+            assertColumn(sheet, "Ordinary answer");
+            assertColumn(sheet, "نام اقدام");
+            assertColumn(sheet, "شماره جلسه", "1) 1\n2) 2");
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"no_form", "null_answers", "empty_answers"})
     void exportsBlankCellsWhenRepeatedAnswersAreAbsent(String scenario) throws Exception {
         if (scenario.equals("no_form")) referral.setForms(null);

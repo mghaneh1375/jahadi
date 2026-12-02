@@ -42,6 +42,9 @@ public abstract class Question implements Serializable {
     @JsonSerialize(using = ObjectIdSerialization.class)
     private ObjectId id;
 
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String semanticKey;
+
     @Field("question_type")
     private QuestionType questionType;
 

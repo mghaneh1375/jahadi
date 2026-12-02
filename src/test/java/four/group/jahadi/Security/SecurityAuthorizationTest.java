@@ -94,6 +94,20 @@ class SecurityAuthorizationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/admin/probe", "/api/group/probe", "/api/area/probe", "/api/jahadgar/probe", "/api/report/probe", "/api/region/probe"})
+    void opaquePatientSessionsCannotAuthenticateAsStaff(String path) throws Exception {
+        mvc.perform(get(path).header("Authorization", "Bearer pt_synthetic-token"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/admin/probe", "/api/group/probe", "/api/area/probe", "/api/jahadgar/probe", "/api/report/probe", "/api/region/probe"})
+    void patientJwtCannotAccessStaffApis(String path) throws Exception {
+        String jwt=tokens.createPatientToken("synthetic-patient",new ObjectId());
+        mvc.perform(get(path).header("Authorization","Bearer "+jwt)).andExpect(status().isForbidden());
+    }
+
     private String token(Access role) {
         ObjectId group = new ObjectId(), id = new ObjectId();
         return tokens.createToken("synthetic-user", List.of(role), group, id);
@@ -112,9 +126,28 @@ class SecurityAuthorizationTest {
         verify(context.getBean(GroupDeletionService.class)).remove(group);
     }
 
+    @Test
+    void actualDentalPdfRouteRequiresAuthenticationAndReturnsPrivatePdf() throws Exception {
+        String path = "/api/region/dental/" + new ObjectId() + "/" + new ObjectId() + "/" + new ObjectId() + "/report.pdf";
+        var reports = context.getBean(four.group.jahadi.Service.Area.DentalReportService.class);
+        when(reports.report(any(), any(), any(), any())).thenReturn("%PDF-synthetic".getBytes());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(reports);
+        mvc.perform(get(path).header("Authorization", "Bearer " + token(Access.JAHADI)))
+            .andExpect(status().isOk()).andExpect(content().contentType("application/pdf"))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("Content-Disposition", "attachment; filename=dental-report.pdf"));
+    }
+
     @Configuration
     @EnableWebMvc
     static class Config {
+        @Bean four.group.jahadi.Service.Area.DentalService dentalService() { return mock(four.group.jahadi.Service.Area.DentalService.class); }
+        @Bean four.group.jahadi.Service.Area.DentalReportService dentalReports() { return mock(four.group.jahadi.Service.Area.DentalReportService.class); }
+        @Bean four.group.jahadi.Routes.API.RegionAPIRoutes.DentalAPIRoutes dentalRoutes() {
+            return new four.group.jahadi.Routes.API.RegionAPIRoutes.DentalAPIRoutes(dentalService(), dentalReports());
+        }
         @Bean org.modelmapper.ModelMapper modelMapper() { return new org.modelmapper.ModelMapper(); }
         @Bean GroupService groupService() { return mock(GroupService.class); }
         @Bean GroupDeletionService deletionService() { return mock(GroupDeletionService.class); }

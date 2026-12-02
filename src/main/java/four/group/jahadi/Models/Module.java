@@ -25,6 +25,9 @@ public class Module extends Model {
 
     private String name;
 
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String semanticKey;
+
     @Field("tab_name")
     private String tabName;
 

@@ -4,6 +4,7 @@ import four.group.jahadi.DTO.DentalScreeningData;
 import four.group.jahadi.Models.Dental.DentalRecord;
 import four.group.jahadi.Routes.Router;
 import four.group.jahadi.Service.Area.DentalService;
+import four.group.jahadi.Service.Area.DentalReportService;
 import four.group.jahadi.Validator.ObjectIdConstraint;
 import java.io.IOException;
 import java.util.Map;
@@ -23,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class DentalAPIRoutes extends Router {
 
     private final DentalService dental;
+    private final DentalReportService reports;
 
     @GetMapping("/{area}/{module}/{patient}")
     public DentalRecord get(
@@ -168,21 +170,18 @@ public class DentalAPIRoutes extends Router {
         );
     }
 
-    @GetMapping("/{area}/{module}/{patient}/consent.pdf")
-    public ResponseEntity<byte[]> consent(
+    @GetMapping("/{area}/{module}/{patient}/report.pdf")
+    public ResponseEntity<byte[]> report(
         HttpServletRequest req,
         @PathVariable @ObjectIdConstraint ObjectId area,
         @PathVariable @ObjectIdConstraint ObjectId module,
         @PathVariable @ObjectIdConstraint ObjectId patient
     ) {
-        return ResponseEntity.ok()
-            .cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Disposition", "attachment; filename=dental-report.pdf")
             .contentType(MediaType.APPLICATION_PDF)
-            .header(
-                "Content-Disposition",
-                "attachment; filename=dental-consent.pdf"
-            )
-            .body(dental.consent(getId(req), area, patient, module));
+            .body(reports.report(getId(req), area, module, patient));
     }
 
     @GetMapping("/{area}/{module}/dashboard")

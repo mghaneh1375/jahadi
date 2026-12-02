@@ -59,6 +59,15 @@ public class Patient extends Model {
     @Field("patient_no")
     private String patientNo;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Field("portal_self_consent_eligible")
+    private boolean portalSelfConsentEligible;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Field("portal_verified_by")
+    private org.bson.types.ObjectId portalVerifiedBy;
+
+
     @Override
     public String toString() {
         return "{" +

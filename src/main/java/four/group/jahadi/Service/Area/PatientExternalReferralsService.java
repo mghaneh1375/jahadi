@@ -353,7 +353,7 @@ public class PatientExternalReferralsService {
                 row.createCell(colCounter.getAndIncrement()).setCellValue(
                         patientJoinForReferrals.getPatientInfo().getBirthDate() == null
                         ? ""
-                        : Utility.convertUTCDateToJalali(patientJoinForReferrals.getPatientInfo().getBirthDate())
+                        : Utility.convertUTCDateToJalaliDate(patientJoinForReferrals.getPatientInfo().getBirthDate())
                 );
 
                 patientReferral

@@ -189,7 +189,7 @@ public class PatientServiceInArea {
                     : item.getPatientInfo().getAgeType().getFaTranslate()
             );
             cell = row.createCell(cellIdx++);
-            cell.setCellValue(item.getPatientInfo().getBirthDate());
+            cell.setCellValue(item.getPatientInfo().getBirthDate() == null ? "" : Utility.convertUTCDateToJalaliDate(item.getPatientInfo().getBirthDate()));
             cell = row.createCell(cellIdx++);
             cell.setCellValue(item.getPatientInfo().getJob());
             cell = row.createCell(cellIdx++);
@@ -582,8 +582,11 @@ public class PatientServiceInArea {
         destinationIds.retainAll(foundArea.getModules().stream()
                 .map(ModuleInArea::getModuleId)
                 .collect(Collectors.toSet()));
-        if (destinationIds.isEmpty())
+        if (destinationIds.isEmpty()) {
+            if ("DENTAL_SCREENING".equals(module.getSemanticKey()))
+                throw new InvalidFieldsException("ماژول دندانپزشکی به این منطقه اختصاص داده نشده است");
             return;
+        }
 
         for (ObjectId destinationId : destinationIds) {
             patientInArea.setReferrals(
@@ -718,7 +721,8 @@ public class PatientServiceInArea {
             foundArea.getModules().stream()
                     .filter(module ->
                             module.getModuleName().equals("غربالگری پایه") ||
-                                    module.getModuleName().equals("غربالگری روان")
+                                    module.getModuleName().equals("غربالگری روان") ||
+                                    module.getModuleName().equals("غربالگری دندانپزشکی")
                     )
                     .forEach(module -> patient.setReferrals(
                             doAddReferral(
@@ -1068,7 +1072,7 @@ public class PatientServiceInArea {
             ObjectId patientId, List<PatientFormData> formData,
             MultipartFile[] files, boolean isPrivilegeAccess
     ) {
-        var dentalLock = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId) ? DentalPatientLock.get(areaId, patientId) : null;
+        var dentalLock = DentalDefinitionLookup.isScreening(moduleRepository, moduleId, subModuleId) ? DentalPatientLock.get(areaId, patientId) : null;
         if (dentalLock != null) dentalLock.lock();
         try {
 
@@ -1285,8 +1289,8 @@ public class PatientServiceInArea {
         if (optionalPatientReferral.isEmpty())
             throw new RuntimeException("بیمار مدنظر در ماژول مدنظر پذیرش نشده است");
 
-        if (four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId)) {
-            String requested = patientAnswers.stream().filter(a -> four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(a.getQuestionId())).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));
+        if (DentalDefinitionLookup.isScreening(moduleRepository, moduleId, subModuleId)) {
+            String requested = patientAnswers.stream().filter(a -> DentalDefinitionLookup.isDentition(moduleRepository, moduleId, subModuleId, a.getQuestionId())).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));
             if (requested != null) {
                 for (var record : dentalMongo.find(org.springframework.data.mongodb.core.query.Query.query(org.springframework.data.mongodb.core.query.Criteria.where("registrationId").is(patientInArea.getId().toString())), four.group.jahadi.Models.Dental.DentalRecord.class)) {
                     if ((!record.getActions().isEmpty() || !record.getImages().isEmpty()) && !requested.equals(record.getDentition())) throw new RuntimeException("پس از ثبت اقدام یا تصویر امکان تغییر دندان‌بندی نیست");

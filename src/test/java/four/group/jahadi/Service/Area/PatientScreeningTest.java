@@ -7,6 +7,7 @@ import four.group.jahadi.Exception.InvalidIdException;
 import four.group.jahadi.Exception.NotAccessException;
 import four.group.jahadi.Models.Area.*;
 import four.group.jahadi.Models.Trip;
+import four.group.jahadi.Repository.ModuleRepository;
 import four.group.jahadi.Repository.Area.PatientsInAreaRepository;
 import four.group.jahadi.Repository.TripRepository;
 import org.bson.types.ObjectId;
@@ -30,7 +31,8 @@ class PatientScreeningTest {
     private final ObjectId basic = new ObjectId(), mental = new ObjectId(), unrelated = new ObjectId();
     private final PatientsInAreaRepository registrations = mock(PatientsInAreaRepository.class);
     private final TripRepository trips = mock(TripRepository.class);
-    private final PatientServiceInArea service = new PatientServiceInArea(registrations, null, null, null, trips, null, null, null);
+    private final ModuleRepository modules = mock(ModuleRepository.class);
+    private final PatientServiceInArea service = new PatientServiceInArea(registrations, null, modules, null, trips, null, null, null);
     private final Area area = new Area();
     private final PatientsInArea registration = PatientsInArea.builder().areaId(areaId).patientId(patientId).trained(false).build();
     private final TrainFormData data = new TrainFormData(160, 64, Shepesh.NORMAL, true, false, "Synthetic note");
@@ -104,6 +106,31 @@ class PatientScreeningTest {
         verify(registrations, never()).save(any());
         assertNull(registration.getTrainForm());
         assertFalse(registration.getTrained());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dentalReferralPreservesPendingAndReceivedHistoryAcrossRecompletion(boolean received) {
+        ObjectId dental = new ObjectId();
+        area.setModules(List.of(assignment(basic, "غربالگری پایه"), assignment(mental, "غربالگری روان"), assignment(dental, "غربالگری دندانپزشکی")));
+        service.setPatientTrainStatus(user, areaId, patientId, true);
+        PatientReferral referral = registration.getReferrals().get(2);
+        assertFalse(referral.isRecepted());
+        referral.setRecepted(received);
+        service.setPatientTrainStatus(user, areaId, patientId, true);
+        service.setPatientTrainStatus(user, areaId, patientId, false);
+        service.setPatientTrainStatus(user, areaId, patientId, true);
+        assertEquals(3, registration.getReferrals().size());
+        assertSame(referral, registration.getReferrals().get(2));
+        assertEquals(received, referral.isRecepted());
+        verifyNoInteractions(modules);
+    }
+
+    @Test
+    void unassignedDentalDefinitionIsNeverReferred() {
+        service.setPatientTrainStatus(user, areaId, patientId, true);
+        assertEquals(2, registration.getReferrals().size());
+        verifyNoInteractions(modules);
     }
 
     private ModuleInArea assignment(ObjectId id, String name) {

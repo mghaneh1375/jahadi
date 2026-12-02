@@ -21,6 +21,8 @@ public interface PatientRepository extends MongoRepository<Patient, ObjectId>, F
     @Query(value = "{_id: {$in: ?0}}")
     List<Patient> findAllByIds(List<ObjectId> ids);
 
+    List<Patient> findTop2ByIdentifier(String identifier);
+
     // use by reflection
     @Query(value = "{_id: {$in: ?0}}", delete = true)
     void deleteByIdsIn(List<ObjectId> ids);

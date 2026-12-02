@@ -55,83 +55,35 @@ public class DentalService {
             Query.query(Criteria.where("kind").is("DENTAL")),
             Module.class
         );
-        Module base = mongo.findOne(
-            Query.query(Criteria.where("name").is("غربالگری پایه")),
-            Module.class
-        );
-        if (base == null) {
-            base = Module.builder()
-                .name("غربالگری پایه")
-                .tabName("غربالگری")
-                .icon("icon-health-1")
-                .isReferral(true)
-                .subModules(new ArrayList<>())
-                .build();
-            base.createId();
+        if (existing == null) {
+            existing = Module.builder().semanticKey("DENTAL").name("دندانپزشکی")
+                .tabName("دندانپزشکی").kind("DENTAL").icon("icon-doctor")
+                .canSuggestDrug(true).isReferral(true).subModules(new ArrayList<>()).build();
+            existing.createId();
         }
-        var sections = new ArrayList<>(
-            base.getSubModules() == null
-                ? Collections.<four.group.jahadi.Models.SubModule>emptyList()
-                : base.getSubModules()
-        );
-        if (
-            sections
-                .stream()
-                .noneMatch(x -> "غربالگری دندانپزشکی".equals(x.getName()))
-        ) sections.add(
-            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.make()
-        );
-        if (
-            sections
-                .stream()
-                .noneMatch(x -> "ارجاع به مراکز درمانی".equals(x.getName()))
-        ) {
-            var old =
-                existing == null || existing.getSubModules() == null
-                    ? Optional.<four.group.jahadi.Models.SubModule>empty()
-                    : existing
-                          .getSubModules()
-                          .stream()
-                          .filter(x ->
-                              "ارجاع به مراکز درمانی".equals(x.getName())
-                          )
-                          .findFirst();
-            sections.add(
-                old.orElseGet(() ->
-                    four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.external()
-                )
-            );
+        existing.setSemanticKey("DENTAL");
+        modules.save(existing);
+        Module screening = mongo.findOne(Query.query(Criteria.where("semanticKey").is("DENTAL_SCREENING")), Module.class);
+        if (screening == null) {
+            screening = Module.builder().semanticKey("DENTAL_SCREENING").name("غربالگری دندانپزشکی")
+                .tabName("غربالگری").icon("icon-health-1").subModules(new ArrayList<>()).build();
+            screening.createId();
+            screening.getSubModules().add(four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.make());
+            screening.getSubModules().add(four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.external());
         }
-        base.setSubModules(sections);
-        modules.save(base);
-        if (existing != null) {
-            existing.setSubModules(
-                (existing.getSubModules() == null
-                    ? Collections.<four.group.jahadi.Models.SubModule>emptyList()
-                    : existing.getSubModules()
-                )
-                    .stream()
-                    .filter(x -> !"ارجاع به مراکز درمانی".equals(x.getName()))
-                    .collect(Collectors.toList())
-            );
-            return modules.save(existing);
+        for (var section : screening.getSubModules()) if ("DENTAL_SCREENING".equals(section.getSemanticKey())) {
+            section.setReferral(true);
+            section.setReferTo(existing.getId());
         }
-        Module module = Module.builder()
-            .name("دندانپزشکی")
-            .tabName("دندانپزشکی")
-            .kind("DENTAL")
-            .icon("icon-doctor")
-            .canSuggestDrug(true)
-            .isReferral(true)
-            .subModules(Collections.emptyList())
-            .build();
-        module.createId();
-        module.setId(new ObjectId("da0000000000000000000001"));
-        try {
-            return modules.insert(module);
-        } catch (org.springframework.dao.DuplicateKeyException e) {
-            return modules.findById(module.getId()).orElseThrow(() -> e);
+        modules.save(screening);
+        Module base = mongo.findOne(Query.query(Criteria.where("name").is("غربالگری پایه")), Module.class);
+        if (base != null && base.getSubModules() != null) {
+            base.setSubModules(base.getSubModules().stream().filter(x ->
+                !"غربالگری دندانپزشکی".equals(x.getName()) && !"ارجاع به مراکز درمانی".equals(x.getName()))
+                .collect(Collectors.toList()));
+            modules.save(base);
         }
+        return existing;
     }
 
     public Area authorize(
@@ -219,16 +171,12 @@ public class DentalService {
             if (referral.getForms() == null) continue;
             for (var form : referral.getForms()) {
                 if (
-                    !four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(
-                        form.getSubModuleId()
-                    ) ||
+                    !DentalDefinitionLookup.isScreening(modules, referral.getModuleId(), form.getSubModuleId()) ||
                     form.getAnswers() == null
                 ) continue;
                 for (var answer : form.getAnswers())
                     if (
-                        four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(
-                            answer.getQuestionId()
-                        ) &&
+                        DentalDefinitionLookup.isDentition(modules, referral.getModuleId(), form.getSubModuleId(), answer.getQuestionId()) &&
                         Arrays.asList("ADULT", "CHILD").contains(
                             answer.getAnswer()
                         )
@@ -555,27 +503,6 @@ public class DentalService {
         } finally {
             if (dentalLock != null) dentalLock.unlock();
         }
-    }
-
-    public byte[] consent(
-        ObjectId user,
-        ObjectId area,
-        ObjectId patient,
-        ObjectId module
-    ) {
-        var r = get(user, area, patient, module, false);
-        require(r.getConsentAt() != null, "رضایت‌نامه ثبت نشده است");
-        return pdf.convertHtmlToPdf(
-            "<html dir='rtl'><meta charset='utf-8'><body><h1>رضایت‌نامه دندانپزشکی</h1><p>اینجانب " +
-                HtmlUtils.htmlEscape(r.getConsentPatientName()) +
-                "، " +
-                HtmlUtils.htmlEscape(r.getConsentText()) +
-                "</p><p>پذیرش شرایط: تأیید شده</p><p>تاریخ: " +
-                four.group.jahadi.Utility.Utility.convertUTCDateToJalali(
-                    LocalDateTime.parse(r.getConsentAt())
-                ) +
-                "</p></body></html>"
-        );
     }
 
     public Map<String, Object> dashboard(

@@ -15,6 +15,16 @@ import static four.group.jahadi.Utility.StaticValues.TOKEN_EXPIRATION_MSEC;
 public class JwtTokenBlacklist {
     private final ConcurrentMap<String, Long> entries = new ConcurrentHashMap<>();
     private final Clock clock;
+    private final ConcurrentMap<ObjectId, Long> patientCutoffs = new ConcurrentHashMap<>();
+
+    public void revokePatientTokens(ObjectId id) {
+        patientCutoffs.compute(id, (key, previous) -> Math.max(clock.millis(), previous == null ? 0 : previous + 1));
+    }
+
+    public long patientTokenIssuedAt(ObjectId id) {
+        return Math.max(clock.millis(), patientCutoffs.getOrDefault(id, -1L) + 1);
+    }
+
 
     public JwtTokenBlacklist() {
         this(Clock.systemUTC());
@@ -38,6 +48,11 @@ public class JwtTokenBlacklist {
 
     public boolean isRevoked(Claims claims) {
         long now = clock.millis();
+        if (Boolean.TRUE.equals(claims.get("patientToken"))) {
+            Number issued = (Number) claims.get("issuedAtMillis");
+            String id = claims.get("id", String.class);
+            if (issued == null || !ObjectId.isValid(id) || issued.longValue() <= patientCutoffs.getOrDefault(new ObjectId(id), -1L)) return true;
+        }
         return contains(tokenKey(claims), now)
                 || contains("user:" + claims.get("id", String.class), now)
                 || (claims.get("groupId") != null
@@ -47,6 +62,7 @@ public class JwtTokenBlacklist {
     @Scheduled(fixedDelay = 60000)
     public void removeExpired() {
         long now = clock.millis();
+        patientCutoffs.entrySet().removeIf(entry -> now - entry.getValue() > 86400000L);
         entries.forEach((key, expiresAt) -> {
             if (expiresAt <= now) entries.remove(key, expiresAt);
         });

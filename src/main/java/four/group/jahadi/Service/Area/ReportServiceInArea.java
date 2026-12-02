@@ -735,7 +735,7 @@ public class ReportServiceInArea {
         while (workbook.getSheet(sheetName) != null)
             sheetName = baseName + " (" + suffix++ + ")";
         Sheet sheet = workbook.createSheet(sheetName);
-        sheet.setRightToLeft(true);
+        sheet.setRightToLeft(false);
         List<String> headers = List.of(
                 "نام بیمار", "کدملی/اتباع بیمار", "شماره پرونده", "شماره همراه",
                 "نام آزمایش", "بخش درخواست‌کننده", "پزشک درخواست‌کننده", "زمان درخواست", "علت درخواست"

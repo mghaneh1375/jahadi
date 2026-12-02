@@ -67,6 +67,27 @@ class MaternityScreeningReferralTest {
     }
 
     @Test
+    void standaloneDentalScreeningTargetsAssignedDentistryAndKeepsItWaiting() {
+        source.setSemanticKey("DENTAL_SCREENING");
+        source.setName("غربالگری دندانپزشکی");
+        screening.setName("غربالگری دندانپزشکی");
+        refer();
+        assertEquals(List.of(sourceId, specialistId), referralModuleIds());
+        assertFalse(registration.getReferrals().get(1).isRecepted());
+        refer();
+        assertEquals(2, registration.getReferrals().size());
+    }
+
+    @Test
+    void standaloneDentalReferralRejectsUnassignedDestination() {
+        source.setSemanticKey("DENTAL_SCREENING");
+        source.setName("غربالگری دندانپزشکی");
+        area.setModules(List.of(assignment(sourceId)));
+        assertThrows(InvalidFieldsException.class, this::refer);
+        verify(registrations, never()).save(any());
+    }
+
+    @Test
     void createsBothReferralsWithServerMetadataAndSavesTheRegistrationOnce() {
         refer();
 

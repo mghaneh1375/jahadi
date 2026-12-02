@@ -54,6 +54,24 @@ class AdminTripsReportRepositoryTest {
     }
 
     @Test
+    void activeAreaResolvesOwnerWithoutMembershipAndExcludesStrangers() {
+        ObjectId owner = new ObjectId();
+        ObjectId member = new ObjectId();
+        ObjectId areaId = new ObjectId();
+        LocalDateTime now = LocalDateTime.of(2026, 11, 10, 12, 0);
+        template.getCollection("trip").insertOne(new Document("_id", new ObjectId())
+                .append("areas", List.of(new Document("_id", areaId)
+                        .append("owner_id", owner).append("members", List.of(member))
+                        .append("start_at", template.getConverter().convertToMongoType(now.minusDays(1)))
+                        .append("end_at", template.getConverter().convertToMongoType(now.plusDays(1))))));
+        TripRepository trips = new MongoRepositoryFactory(template).getRepository(TripRepository.class, org.mockito.Mockito.mock(FilterableRepository.class));
+        assertEquals(areaId, trips.getLastActiveAreaIdByUserId(owner, now));
+        assertEquals(areaId, trips.getLastActiveAreaIdByUserId(member, now));
+        assertNull(trips.getLastActiveAreaIdByUserId(new ObjectId(), now));
+        assertNull(trips.getLastActiveAreaIdByUserId(owner, now.plusDays(2)));
+    }
+
+    @Test
     void totalsSpanAllGroupsWithoutDuplicatingSharedTripsAndIncludeTripsWithoutAreas() {
         insertTrip("2026-10-18T12:00:00", area("تهران", "تهران"), area("تهران", "ری"), area("فارس", "شیراز"));
         insertTrip("2026-10-18T12:00:00", area("تهران", "تهران"));

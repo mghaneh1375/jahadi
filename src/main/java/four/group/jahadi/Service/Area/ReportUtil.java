@@ -29,6 +29,15 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class ReportUtil {
 
+    private static Optional<PatientAnswer> findAnswer(PatientForm form, ObjectId questionId) {
+        if (form == null || form.getAnswers() == null || questionId == null)
+            return Optional.empty();
+        return form.getAnswers().stream()
+                .filter(answer -> answer != null && questionId.equals(answer.getQuestionId())
+                        && answer.getAnswer() != null)
+                .findFirst();
+    }
+
     static CellStyle createMultiAnswerCellStyle(Workbook workbook) {
         CellStyle style = workbook.createCellStyle();
         style.setWrapText(true);
@@ -200,12 +209,7 @@ public class ReportUtil {
                                 return;
                             }
 
-                            Optional<PatientAnswer> patientAnswer1 = finalPatientForm == null
-                                    ? Optional.empty()
-                                    : finalPatientForm.getAnswers()
-                                    .stream()
-                                    .filter(patientAnswer -> patientAnswer.getQuestionId().equals(question.getId()))
-                                    .findFirst();
+                            Optional<PatientAnswer> patientAnswer1 = findAnswer(finalPatientForm, question.getId());
 
                             Cell cell = patientRow.get().createCell(questionsColIdx.get(question.getId()));
 
@@ -337,12 +341,7 @@ public class ReportUtil {
                 return;
             }
 
-            Optional<PatientAnswer> patientAnswer1 = finalPatientForm == null
-                    ? Optional.empty()
-                    : finalPatientForm.getAnswers()
-                    .stream()
-                    .filter(patientAnswer -> patientAnswer.getQuestionId().equals(question.getId()))
-                    .findFirst();
+            Optional<PatientAnswer> patientAnswer1 = findAnswer(finalPatientForm, question.getId());
 
             Cell cell = patientRow.get().createCell(questionsColIdx.get(question.getId()));
 

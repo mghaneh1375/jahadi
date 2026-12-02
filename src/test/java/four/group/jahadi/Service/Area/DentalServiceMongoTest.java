@@ -172,7 +172,7 @@ class DentalServiceMongoTest {
                     org.springframework.data.mongodb.core.query.Query.query(
                         org.springframework.data.mongodb.core.query.Criteria.where(
                             "name"
-                        ).is("غربالگری پایه")
+                        ).is("غربالگری دندانپزشکی")
                     ),
                     four.group.jahadi.Models.Module.class
                 )
@@ -180,6 +180,26 @@ class DentalServiceMongoTest {
                 .get(1)
                 .getName()
         );
+    }
+
+    @Test
+    void setupPreservesEditedScreeningIdsLabelsAndReferralMetadata() {
+        var definition = mongo.findOne(org.springframework.data.mongodb.core.query.Query.query(org.springframework.data.mongodb.core.query.Criteria.where("semanticKey").is("DENTAL_SCREENING")), four.group.jahadi.Models.Module.class);
+        var section = definition.getSubModules().get(0);
+        var question = section.getQuestions().get(0);
+        var sectionId = section.getId();
+        var questionId = question.getId();
+        section.setName("عنوان ویرایش‌شده");
+        definition.setName("نام ویرایش‌شده");
+        modules.save(definition);
+        service.setup();
+        var saved = modules.findById(definition.getId()).orElseThrow();
+        assertEquals("نام ویرایش‌شده", saved.getName());
+        assertEquals(sectionId, saved.getSubModules().get(0).getId());
+        assertEquals(questionId, saved.getSubModules().get(0).getQuestions().get(0).getId());
+        assertEquals(moduleId, saved.getSubModules().get(0).getReferTo());
+        assertTrue(saved.getSubModules().get(0).isReferral());
+        assertTrue(DentalDefinitionLookup.isDentition(modules, saved.getId(), sectionId, questionId));
     }
 
     @Test
@@ -198,19 +218,19 @@ class DentalServiceMongoTest {
             org.springframework.data.mongodb.core.query.Query.query(
                 org.springframework.data.mongodb.core.query.Criteria.where(
                     "name"
-                ).is("غربالگری پایه")
+                ).is("غربالگری دندانپزشکی")
             ),
             four.group.jahadi.Models.Module.class
         );
         var form = PatientForm.builder()
             .subModuleId(
-                four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID
+                basic.getSubModules().get(0).getId()
             )
             .answers(
                 List.of(
                     PatientAnswer.builder()
                         .questionId(
-                            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION
+                            basic.getSubModules().get(0).getQuestions().get(0).getId()
                         )
                         .answer("ADULT")
                         .build()
