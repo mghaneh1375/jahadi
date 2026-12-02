@@ -215,24 +215,22 @@ public class DentalService {
             .findById(patient)
             .map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name())
             .orElse("ADULT");
+        Map<ObjectId, Module> referralModules = new HashMap<>();
+        modules.findAllById(registration.getReferrals().stream()
+                .map(PatientReferral::getModuleId).filter(Objects::nonNull)
+                .collect(Collectors.toSet()))
+            .forEach(definition -> referralModules.put(definition.getId(), definition));
         for (var referral : registration.getReferrals()) {
             if (referral.getForms() == null) continue;
+            Module source = referralModules.get(referral.getModuleId());
             for (var form : referral.getForms()) {
-                if (
-                    !four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(
-                        form.getSubModuleId()
-                    ) ||
-                    form.getAnswers() == null
-                ) continue;
+                var dentitionQuestionId = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening
+                    .dentitionQuestionId(source, form.getSubModuleId());
+                if (dentitionQuestionId.isEmpty() || form.getAnswers() == null) continue;
                 for (var answer : form.getAnswers())
-                    if (
-                        four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(
-                            answer.getQuestionId()
-                        ) &&
-                        Arrays.asList("ADULT", "CHILD").contains(
-                            answer.getAnswer()
-                        )
-                    ) dentition = answer.getAnswer().toString();
+                    if (answer != null && dentitionQuestionId.get().equals(answer.getQuestionId())
+                            && Arrays.asList("ADULT", "CHILD").contains(answer.getAnswer()))
+                        dentition = answer.getAnswer().toString();
             }
         }
         if (

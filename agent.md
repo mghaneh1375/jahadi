@@ -447,3 +447,26 @@ These observations were not changed as part of the documentation task:
 
 - Validation for this change: full disposable-MongoDB suite passed 419 tests; a subsequent focused run passed 13 tests including new same-patient concurrency and persisted `registrationId` query assertions. Focused UI suite passed 20 checks. Isolated CRACO production build passed with existing warnings. No served build, live records or deployment were changed.
 - Synthetic Chrome checks passed for both monitoring and patient queues at 1242, 768, 390 and 320px, with two independent search inputs and no page-level horizontal overflow. The temporary harness used synthetic API fixtures only.
+
+
+## Parallel screening journey stages and missing sources (2026-12-02)
+
+- User chose to group basic, dental and mental screenings as one parallel stage for existing/new journeys regardless of original referral source. Journey rows add optional `parallelGroup: SCREENING`; no stored referrals or patient data are changed. Fixed module names are shared through PatientJourneyStages; training completion includes assigned dental screening and retains existing duplicate prevention.
+- Dialog/PDF stack grouped rows vertically at the newest member's timeline position, keep other stage ordering and all referral/submodule metadata, and keep repeated referral visits. Grouped submodule rows remain adjacent by referral ID. The API remains a flat list, preserving existing consumers.
+- Missing DentalExcelWriter, DentalPatientLock, PatientJourneyPdfBuilder, PDF font/mapping and matching export/lock tests were recovered from cd393c1 on android-patient. The PDF builder was extended for parallel stages. Initial recovery found that new_dev also lacked Tests/Modules/SubModules/Gharbal/DentalScreening.java. Follow-up restoration below resolves that compilation blocker.
+- Validation: 15 focused journey/reception UI tests passed; isolated CRACO production build passed with existing warnings. Synthetic Chrome desktop/mobile checks confirmed three stacked branches and no overflow. All 28 PatientJourneyTest cases passed using changed journey sources independently compiled with JDK 11 and existing dependency classes; this does not replace a full Maven run. At this initial validation point full Maven compilation/training/export tests were blocked by missing DentalScreening; the follow-up below supersedes that limitation. Actual mPDF synthetic parallel/long-label reports and a 14-page, 160-row report rendered successfully. Three recovered export/lock regression cases also passed in isolation. CI=true frontend builds reject existing lint warnings; normal production build verification uses CI=false. No deployment, live patient access or database migration.
+
+
+## DentalScreening compilation recovery (2026-12-02)
+
+- Restored the missing Tests/Modules/SubModules/Gharbal/DentalScreening.java definition from cd393c1, removing semanticKey builder calls unsupported by this branch. Existing service references to unavailable static ID/DENTITION constants now resolve saved submodule/question IDs by the fixed names `غربالگری دندانپزشکی` and `دندان‌بندی`, scoped to the referral's module definition. No replacement clinical IDs, semantic-key fields or data migration were introduced.
+- PatientServiceInArea loads the existing submodule definition before selecting its patient lock. DentalService reads screening answers using each referral's saved module/submodule/question IDs. Existing reception-age fallback and locking after actions/images remain in place. Setup retains existing named submodules and their saved IDs.
+- Regression coverage includes arbitrary persisted IDs, unrelated form rejection, restored seeder compatibility, reception-age override and saving screening answers after clinical actions. The training referral fixture now supplies the required synthetic area name.
+
+- Final follow-up validation: `python3 scripts/test-backend.py` completed a clean JDK 11 compilation and all 429 backend tests passed against disposable MongoDB, with zero failures/errors/skips. This supersedes the earlier missing-source and isolated-validation limitations. No live database, frontend source, or deployment changes were made in this follow-up.
+
+
+## Journey chronological direction (2026-12-02)
+
+- User clarified diagram direction: earlier screening stages appear on the physical left, followed by later dentistry on the right. Dialog/PDF reverse the presentation stages from the existing newest-first API rows; the API order is unchanged. Parallel screenings stay stacked, Persian labels remain RTL, and newest-stage highlighting follows the data rather than the leftmost position. Desktop connectors/branch rails and PDF artwork are mirrored horizontally; glyphs remain upright. Mobile stages run oldest to newest from top to bottom.
+- Validation: 12 focused journey UI checks and all 28 backend journey cases passed; a synthetic Chrome preview matched the user's screening-before-dentistry example. Actual mPDF previews verified direction and upright icons. No deployment or live-data changes.

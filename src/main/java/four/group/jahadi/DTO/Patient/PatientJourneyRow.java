@@ -9,6 +9,7 @@ import lombok.Getter;
 @Getter
 @Builder
 public class PatientJourneyRow {
+    private String parallelGroup;
     private String referralId;
     private String moduleId;
     private String moduleName;

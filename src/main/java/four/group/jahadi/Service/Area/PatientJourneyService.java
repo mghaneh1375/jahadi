@@ -99,6 +99,7 @@ public class PatientJourneyService {
 
         return PatientJourneyRow
                 .builder()
+                .parallelGroup(module != null && PatientJourneyStages.isScreening(module.getName()) ? PatientJourneyStages.SCREENING : null)
                 .referralId(id(r.getId()))
                 .moduleId(id(r.getModuleId()))
                 .moduleName(module == null ? "نامشخص" : module.getName())

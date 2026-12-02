@@ -202,15 +202,18 @@ class DentalServiceMongoTest {
             ),
             four.group.jahadi.Models.Module.class
         );
+        var screeningDefinition = basic.getSubModules().stream()
+            .filter(four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening::isScreening)
+            .findFirst().orElseThrow();
         var form = PatientForm.builder()
             .subModuleId(
-                four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID
+                screeningDefinition.getId()
             )
             .answers(
                 List.of(
                     PatientAnswer.builder()
                         .questionId(
-                            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION
+                            four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.dentitionQuestionId(screeningDefinition).orElseThrow()
                         )
                         .answer("ADULT")
                         .build()
@@ -226,6 +229,41 @@ class DentalServiceMongoTest {
         );
         registration.setReferrals(referrals);
         registrations.save(registration);
+        assertEquals("ADULT", get().getDentition());
+    }
+
+    @Test
+    void savedScreeningIdsProtectDentitionAfterClinicalActions() {
+        var basic = modules.findById(modules.findByName("غربالگری پایه").getId()).orElseThrow();
+        var screening = basic.getSubModules().stream()
+            .filter(four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening::isScreening)
+            .findFirst().orElseThrow();
+        ObjectId questionId = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening
+            .dentitionQuestionId(screening).orElseThrow();
+        var assignments = new java.util.ArrayList<>(area.getModules());
+        assignments.add(ModuleInArea.builder().moduleId(basic.getId()).members(List.of(doctor)).build());
+        area.setModules(assignments);
+        area.setFinished(true);
+        area.setMembers(List.of(doctor));
+        trips.save(trip);
+        var registration = registrations.findByAreaIdAndPatientId(areaId, patientId).orElseThrow();
+        var referrals = new java.util.ArrayList<>(registration.getReferrals());
+        referrals.add((PatientReferral) PatientReferral.builder().moduleId(basic.getId()).recepted(true).build().createId());
+        registration.setReferrals(referrals);
+        registrations.save(registration);
+        var record = get();
+        record.getActions().add(new DentalRecord.Action());
+        mongo.insert(record);
+        var patients = new MongoRepositoryFactory(mongo).getRepository(PatientRepository.class, mock(FilterableRepository.class));
+        var forms = new PatientServiceInArea(registrations, null, modules, patients, trips, null, null, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(forms, "dentalMongo", mongo);
+        var child = new four.group.jahadi.DTO.ModuleForms.PatientFormData(questionId, "CHILD", null, null, null, null, null, null);
+        RuntimeException failure = assertThrows(RuntimeException.class, () -> forms.setPatientForm(
+            doctor, areaId, basic.getId(), screening.getId(), patientId, List.of(child), null, false));
+        assertTrue(failure.getMessage().contains("دندان‌بندی"), failure.toString());
+        var adult = new four.group.jahadi.DTO.ModuleForms.PatientFormData(questionId, "ADULT", null, null, null, null, null, null);
+        assertDoesNotThrow(() -> forms.setPatientForm(
+            doctor, areaId, basic.getId(), screening.getId(), patientId, List.of(adult), null, false));
         assertEquals("ADULT", get().getDentition());
     }
 

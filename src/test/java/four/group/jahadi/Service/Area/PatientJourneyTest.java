@@ -137,7 +137,7 @@ class PatientJourneyTest {
                 .doctorName("پزشک آزمایشی").referAt(LocalDateTime.of(2026,10,20,10,30))
                 .fillFormAt(LocalDateTime.of(2026,10,20,10,45)).build());
         String html = PatientJourneyService.html(Patient.builder().name("بیمار آزمایشی").patientNo("SYNTHETIC").build(), "اردوی آزمایشی", "منطقه آزمایشی", rows);
-        assertTrue(html.indexOf("پزشکی آزمایشی 0") < html.indexOf("پزشکی آزمایشی 159"));
+        assertTrue(html.indexOf("پزشکی آزمایشی 0") > html.indexOf("پزشکی آزمایشی 159"));
         assertTrue(html.contains("class='band'"));
         assertTrue(html.contains("data:image/png;base64,"));
         String preview = System.getProperty("journey.previewHtml");
@@ -180,6 +180,50 @@ class PatientJourneyTest {
         assertTrue(html.contains("<!--pdf-chunk-->"));
         String preview = System.getProperty("journey.previewHtml");
         if (preview != null) java.nio.file.Files.writeString(java.nio.file.Path.of(preview+".short.html"),html);
+    }
+
+    @Test void screeningMetadataGroupsExistingReferralsWithoutLosingOtherStages() throws Exception {
+        duty("owner");
+        List<Module> definitions = new ArrayList<>();
+        List<PatientReferral> referrals = new ArrayList<>();
+        for (String name : List.of("غربالگری پایه", "پزشکی", "غربالگری دندانپزشکی", "غربالگری روان")) {
+            Module module = Module.builder().name(name).build(); module.setId(new ObjectId());
+            definitions.add(module);
+            referrals.add((PatientReferral)PatientReferral.builder().moduleId(module.getId()).build().createId());
+        }
+        registration.setReferrals(referrals);
+        when(modules.findAllById(anySet())).thenReturn(definitions);
+        List<PatientJourneyRow> rows = service.journey(user,null,areaId,patientId);
+        assertEquals(3, rows.stream().filter(r -> "SCREENING".equals(r.getParallelGroup())).count());
+        assertNull(rows.stream().filter(r -> "پزشکی".equals(r.getModuleName())).findFirst().orElseThrow().getParallelGroup());
+        List<List<PatientJourneyRow>> stages = PatientJourneyStages.group(rows);
+        assertEquals(2, stages.size());
+        assertEquals(4, stages.stream().mapToInt(List::size).sum());
+        String html = PatientJourneyService.html(Patient.builder().name("آزمایشی").build(), "اردو", "منطقه", rows);
+        assertEquals(1, html.split("data-parallel-group='SCREENING'", -1).length - 1);
+        for (Module module : definitions) assertTrue(html.contains(module.getName()));
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+        if (System.getProperty("journey.previewHtml") != null)
+            java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty("journey.previewHtml") + ".parallel.html"), html);
+    }
+
+    @Test void groupingKeepsSubmodulesAndRepeatedReferralVisits() {
+        PatientJourneyRow first = PatientJourneyRow.builder().parallelGroup("SCREENING").referralId("one").subModuleId("a").build();
+        PatientJourneyRow other = PatientJourneyRow.builder().parallelGroup("SCREENING").referralId("two").build();
+        PatientJourneyRow sub = PatientJourneyRow.builder().parallelGroup("SCREENING").referralId("one").subModuleId("b").build();
+        PatientJourneyRow ordinary = PatientJourneyRow.builder().referralId("three").build();
+        List<List<PatientJourneyRow>> stages = PatientJourneyStages.group(List.of(first, ordinary, other, sub));
+        assertEquals(List.of(first, sub, other), stages.get(1));
+        assertEquals(List.of(ordinary), stages.get(0));
     }
 
 }

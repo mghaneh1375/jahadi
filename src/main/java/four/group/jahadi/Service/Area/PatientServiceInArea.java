@@ -717,8 +717,7 @@ public class PatientServiceInArea {
         if (hasTrained) {
             foundArea.getModules().stream()
                     .filter(module ->
-                            module.getModuleName().equals("غربالگری پایه") ||
-                                    module.getModuleName().equals("غربالگری روان")
+                            PatientJourneyStages.isScreening(module.getModuleName())
                     )
                     .forEach(module -> patient.setReferrals(
                             doAddReferral(
@@ -1068,7 +1067,9 @@ public class PatientServiceInArea {
             ObjectId patientId, List<PatientFormData> formData,
             MultipartFile[] files, boolean isPrivilegeAccess
     ) {
-        var dentalLock = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId) ? DentalPatientLock.get(areaId, patientId) : null;
+        Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
+        SubModule wantedSubModule = module.getSubModules().stream().filter(subModule -> subModule.getId().equals(subModuleId)).findFirst().orElseThrow(InvalidIdException::new);
+        var dentalLock = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.isScreening(wantedSubModule) ? DentalPatientLock.get(areaId, patientId) : null;
         if (dentalLock != null) dentalLock.lock();
         try {
 
@@ -1088,8 +1089,6 @@ public class PatientServiceInArea {
             }
         }
 
-        Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
-        SubModule wantedSubModule = module.getSubModules().stream().filter(subModule -> subModule.getId().equals(subModuleId)).findFirst().orElseThrow(InvalidIdException::new);
 
         List<ObjectId> mandatoryQuestionIds = getMandatoryQuestionIds(wantedSubModule.getQuestions());
         HashMap<ObjectId, A> allQuestions = getSubModuleAllQuestions(wantedSubModule.getQuestions());
@@ -1285,8 +1284,9 @@ public class PatientServiceInArea {
         if (optionalPatientReferral.isEmpty())
             throw new RuntimeException("بیمار مدنظر در ماژول مدنظر پذیرش نشده است");
 
-        if (four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.ID.equals(subModuleId)) {
-            String requested = patientAnswers.stream().filter(a -> four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.DENTITION.equals(a.getQuestionId())).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));
+        if (four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.isScreening(wantedSubModule)) {
+            var dentitionQuestionId = four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening.dentitionQuestionId(wantedSubModule);
+            String requested = patientAnswers.stream().filter(a -> dentitionQuestionId.filter(id -> id.equals(a.getQuestionId())).isPresent()).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));
             if (requested != null) {
                 for (var record : dentalMongo.find(org.springframework.data.mongodb.core.query.Query.query(org.springframework.data.mongodb.core.query.Criteria.where("registrationId").is(patientInArea.getId().toString())), four.group.jahadi.Models.Dental.DentalRecord.class)) {
                     if ((!record.getActions().isEmpty() || !record.getImages().isEmpty()) && !requested.equals(record.getDentition())) throw new RuntimeException("پس از ثبت اقدام یا تصویر امکان تغییر دندان‌بندی نیست");
