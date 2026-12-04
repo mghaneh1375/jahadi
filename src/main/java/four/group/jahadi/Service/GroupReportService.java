@@ -24,6 +24,18 @@ public class GroupReportService {
     private final ReportAccessForGroupRepository repository;
     private final UserRepository userRepository;
 
+    public ObjectId requireGroupReportAccess(TokenInfo caller) {
+        if (caller.getGroupId() == null) throw new NotAccessException();
+        if (caller.getAccesses().contains(four.group.jahadi.Enums.Access.ADMIN)
+                || caller.getAccesses().contains(four.group.jahadi.Enums.Access.GROUP))
+            return caller.getGroupId();
+        if (!caller.getAccesses().contains(four.group.jahadi.Enums.Access.JAHADI)
+                || !repository.existsAccessByGroupIdAndUserId(caller.getGroupId(), caller.getUserId())
+        )
+            throw new NotAccessException();
+        return caller.getGroupId();
+    }
+
     @Cacheable(cacheNames = "groupReporters", key = "#groupId")
     public List<ObjectId> getGroupReporterUsers(ObjectId groupId) {
         return repository.findAccessesByGroupId(groupId)

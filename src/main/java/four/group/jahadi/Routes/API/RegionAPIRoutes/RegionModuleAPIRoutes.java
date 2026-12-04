@@ -51,12 +51,7 @@ public class RegionModuleAPIRoutes extends Router {
             @PathVariable @ObjectIdConstraint ObjectId areaId
     ) {
         TokenInfo fullTokenInfo = getFullTokenInfo(request);
-        return moduleServiceInArea.modules(
-                fullTokenInfo.getAccesses().contains(Access.GROUP)
-                        ? fullTokenInfo.getGroupId()
-                        : fullTokenInfo.getUserId(),
-                areaId
-        );
+        return moduleServiceInArea.modulesForCaller(fullTokenInfo, areaId);
     }
 
     @GetMapping(path = "getTabsInArea/{areaId}")
@@ -281,10 +276,11 @@ public class RegionModuleAPIRoutes extends Router {
     public void getModuleReport(
             HttpServletRequest request,
             HttpServletResponse response,
-            @PathVariable @ObjectIdConstraint ObjectId areaId
+            @PathVariable @ObjectIdConstraint ObjectId areaId,
+            @RequestParam(required = false, value = "moduleIds") List<ObjectId> moduleIds
     ) {
         TokenInfo fullTokenInfo = getFullTokenInfo(request);
-        reportServiceInArea.getAreaReport(
+        reportServiceInArea.getAreaReportForModules(
                 fullTokenInfo.getAccesses().contains(Access.ADMIN)
                         ? null
                         : fullTokenInfo.getAccesses().contains(Access.GROUP)
@@ -292,7 +288,7 @@ public class RegionModuleAPIRoutes extends Router {
                         : fullTokenInfo.getUserId()
                 , fullTokenInfo.getAccesses().contains(Access.GROUP),
                 fullTokenInfo.getGroupId(),
-                areaId, null, response
+                areaId, moduleIds, response
         );
     }
 }

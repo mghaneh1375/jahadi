@@ -13,6 +13,7 @@ import four.group.jahadi.Repository.Area.impl.GroupStatistics;
 import four.group.jahadi.Repository.Area.impl.PatientStats;
 import four.group.jahadi.Routes.Router;
 import four.group.jahadi.Service.dashboard.GroupDashboardService;
+import four.group.jahadi.Service.GroupReportService;
 import four.group.jahadi.Validator.ObjectIdConstraint;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
@@ -34,12 +35,18 @@ public class GroupDashboardAPIRoutes extends Router {
 
     private final GroupDashboardService groupDashboardService;
 
+    private final GroupReportService groupReportService;
+
+    private ObjectId dashboardGroup(HttpServletRequest request) {
+        return groupReportService.requireGroupReportAccess(getFullTokenInfo(request));
+    }
+
     @GetMapping
     @ResponseBody
     public ResponseEntity<JahadgarCartable> dashboard(
             HttpServletRequest request
     ) {
-        return groupDashboardService.cartable(getGroup(request));
+        return groupDashboardService.cartable(dashboardGroup(request));
     }
 
     @GetMapping(value = "projects-needed-action")
@@ -47,7 +54,7 @@ public class GroupDashboardAPIRoutes extends Router {
     public ResponseEntity<List<Project>> projectsNeededAction(
             HttpServletRequest request
     ) {
-        return groupDashboardService.projectsNeededAction(getGroup(request));
+        return groupDashboardService.projectsNeededAction(dashboardGroup(request));
     }
 
     @GetMapping(value = "active-trips")
@@ -55,7 +62,7 @@ public class GroupDashboardAPIRoutes extends Router {
     public ResponseEntity<ActiveTripsCartable> activeTrips(
             HttpServletRequest request
     ) {
-        return groupDashboardService.activeTripsReport(getGroup(request));
+        return groupDashboardService.activeTripsReport(dashboardGroup(request));
     }
 
     @GetMapping(value = "all-trips")
@@ -65,9 +72,9 @@ public class GroupDashboardAPIRoutes extends Router {
             @RequestParam(required = false, value = "forceRefresh") Boolean forceRefresh
     ) {
         if(Objects.equals(Boolean.TRUE, forceRefresh)) {
-            return groupDashboardService.allTripsForceReload(getGroup(request));
+            return groupDashboardService.allTripsForceReload(dashboardGroup(request));
         }
-        return groupDashboardService.allTrips(getGroup(request));
+        return groupDashboardService.allTrips(dashboardGroup(request));
     }
 
     @GetMapping(value = "per-province-trips")
@@ -79,10 +86,10 @@ public class GroupDashboardAPIRoutes extends Router {
             @RequestParam(value = "forceReload", required = false) Boolean forceReload
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
-            return groupDashboardService.perProvinceTripForceReload(getGroup(request), from, to);
+            return groupDashboardService.perProvinceTripForceReload(dashboardGroup(request), from, to);
         }
 
-        return groupDashboardService.perProvinceTrip(getGroup(request), from, to);
+        return groupDashboardService.perProvinceTrip(dashboardGroup(request), from, to);
     }
 
     @GetMapping(value = "get-total-recepted-patients")
@@ -92,10 +99,10 @@ public class GroupDashboardAPIRoutes extends Router {
             @RequestParam(required = false, value = "forceReload") Boolean forceReload
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
-            return groupDashboardService.getTotalReceptedPatientsForceReload(getGroup(request));
+            return groupDashboardService.getTotalReceptedPatientsForceReload(dashboardGroup(request));
         }
 
-        return groupDashboardService.getTotalReceptedPatients(getGroup(request));
+        return groupDashboardService.getTotalReceptedPatients(dashboardGroup(request));
     }
 
     @GetMapping(value = "members-report")
@@ -105,10 +112,10 @@ public class GroupDashboardAPIRoutes extends Router {
             @RequestParam(required = false, value = "forceReload") Boolean forceReload
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
-            return groupDashboardService.membersReportForceReload(getGroup(request));
+            return groupDashboardService.membersReportForceReload(dashboardGroup(request));
         }
 
-        return groupDashboardService.membersReport(getGroup(request));
+        return groupDashboardService.membersReport(dashboardGroup(request));
     }
 
     @GetMapping(value = "get-trips-per-month")
@@ -119,10 +126,10 @@ public class GroupDashboardAPIRoutes extends Router {
             @RequestParam(value = "forceReload", required = false) Boolean forceReload
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
-            return groupDashboardService.getTripsPerMonthForceReload(getGroup(request), year);
+            return groupDashboardService.getTripsPerMonthForceReload(dashboardGroup(request), year);
         }
 
-        return groupDashboardService.getTripsPerMonth(getGroup(request), year);
+        return groupDashboardService.getTripsPerMonth(dashboardGroup(request), year);
     }
 
     @GetMapping(value = "get-patients-stat")
@@ -136,11 +143,11 @@ public class GroupDashboardAPIRoutes extends Router {
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
             return groupDashboardService.getPatientsStatWithForceReload(
-                    moduleId, areaId, tripId, getGroup(request)
+                    moduleId, areaId, tripId, dashboardGroup(request)
             );
         }
 
-        return groupDashboardService.getPatientsStat(moduleId, areaId, tripId, getGroup(request));
+        return groupDashboardService.getPatientsStat(moduleId, areaId, tripId, dashboardGroup(request));
     }
 
     @GetMapping(value = "get-patients-answers")
@@ -154,10 +161,10 @@ public class GroupDashboardAPIRoutes extends Router {
     ) {
         if(Objects.equals(Boolean.TRUE, forceReload)) {
             return groupDashboardService.getPatientsAnswersForceReload(
-                    moduleId, areaId, tripId, getGroup(request)
+                    moduleId, areaId, tripId, dashboardGroup(request)
             );
         }
 
-        return groupDashboardService.getPatientsAnswers(moduleId, areaId, tripId, getGroup(request));
+        return groupDashboardService.getPatientsAnswers(moduleId, areaId, tripId, dashboardGroup(request));
     }
 }

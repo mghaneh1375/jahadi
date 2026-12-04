@@ -3,6 +3,7 @@ package four.group.jahadi.Security;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -76,6 +77,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .antMatchers("/api/report/**").hasAuthority("REPORTER")
                 .antMatchers("/api/drugs/**").hasAnyAuthority("ADMIN", "DRUG")
                 .antMatchers("/api/group/trip/myTrips/**").hasAnyAuthority("ADMIN", "GROUP", "JAHADI")
+                .antMatchers("/api/group/dashboard/projects-needed-action").hasAnyAuthority("ADMIN", "GROUP")
+                .antMatchers(HttpMethod.GET, "/api/group/dashboard", "/api/group/dashboard/**").hasAnyAuthority("ADMIN", "GROUP", "JAHADI")
                 .antMatchers("/api/group/**").hasAnyAuthority("ADMIN", "GROUP")
                 .antMatchers("/api/area/**").hasAnyAuthority("ADMIN", "GROUP")
                 .antMatchers("/api/jahadgar/**").hasAnyAuthority("ADMIN", "GROUP", "JAHADI")

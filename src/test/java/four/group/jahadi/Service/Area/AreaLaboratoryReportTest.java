@@ -251,6 +251,56 @@ class AreaLaboratoryReportTest {
         verifyNoInteractions(registrations, modules, users);
     }
 
+    @Test
+    void selectedModulesProduceOneWorkbookInAreaOrderWithoutUnselectedOrGlobalSheets() throws Exception {
+        ObjectId thirdId = new ObjectId();
+        area.setModules(List.of(assignment(moduleId, "پزشک عمومی"), assignment(otherModuleId, "مامایی"), assignment(thirdId, "سوم")));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.getAreaReportForModules(null, false, null, areaId, List.of(thirdId, moduleId, moduleId), response);
+        try (Workbook workbook = read(response)) {
+            assertEquals(2, workbook.getNumberOfSheets());
+            assertEquals("پزشک عمومی", workbook.getSheetName(0));
+            assertEquals("سوم", workbook.getSheetName(1));
+            assertNull(workbook.getSheet(LAB_SHEET));
+            assertNull(workbook.getSheet("پذیرش"));
+        }
+        verify(modules, never()).findById(otherModuleId);
+    }
+
+    @Test
+    void emptySelectionMeansAllAndInvalidModulesFailBeforePatientReads() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.getAreaReportForModules(null, false, null, areaId, List.of(), response);
+        try (Workbook workbook = read(response)) {
+            assertEquals(5, workbook.getNumberOfSheets());
+            assertNotNull(workbook.getSheet(LAB_SHEET));
+        }
+        clearInvocations(registrations, modules, users);
+        assertThrows(four.group.jahadi.Exception.InvalidIdException.class, () ->
+                service.getAreaReportForModules(null, false, null, areaId, List.of(moduleId, new ObjectId()), new MockHttpServletResponse()));
+        verifyNoInteractions(registrations, modules, users);
+    }
+
+    @Test
+    void reporterFilteredExportsUseTheGroupAreaBoundary() throws Exception {
+        ObjectId reporter = new ObjectId();
+        when(groups.getGroupReporterUsers(groupId)).thenReturn(List.of(reporter));
+        when(trips.findByGroupIdAndAreaId(groupId, areaId)).thenReturn(Optional.of(trip));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        service.getAreaReportForModules(reporter, false, groupId, areaId, List.of(otherModuleId), response);
+        try (Workbook workbook = read(response)) {
+            assertEquals(1, workbook.getNumberOfSheets());
+            assertEquals("مامایی", workbook.getSheetName(0));
+        }
+        clearInvocations(registrations);
+        ObjectId otherArea = new ObjectId();
+        assertThrows(NotAccessException.class, () -> service.getAreaReportForModules(reporter, false, groupId,
+                otherArea, List.of(moduleId), new MockHttpServletResponse()));
+        assertThrows(NotAccessException.class, () -> service.getAreaReportForModules(new ObjectId(), false, groupId,
+                areaId, List.of(moduleId), new MockHttpServletResponse()));
+        verifyNoInteractions(registrations);
+    }
+
     private Workbook export(ObjectId wantedModuleId) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         service.getAreaReport(null, false, null, areaId, wantedModuleId, response);

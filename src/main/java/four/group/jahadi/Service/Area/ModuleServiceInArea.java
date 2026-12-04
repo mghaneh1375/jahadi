@@ -4,6 +4,8 @@ package four.group.jahadi.Service.Area;
 import four.group.jahadi.DTO.Area.CompleteAreaDto;
 import four.group.jahadi.DTO.Area.UserAccess;
 import four.group.jahadi.Enums.AccessInModuleArea;
+import four.group.jahadi.Enums.Access;
+import four.group.jahadi.Service.GroupReportService;
 import four.group.jahadi.Exception.InvalidFieldsException;
 import four.group.jahadi.Exception.InvalidIdException;
 import four.group.jahadi.Exception.NotAccessException;
@@ -57,6 +59,9 @@ public class ModuleServiceInArea {
 
     @Autowired
     private CacheService cacheService;
+
+    @Autowired
+    private GroupReportService groupReportService;
 
     @Caching(evict = {
             @CacheEvict(value = "modules", allEntries = true),
@@ -171,12 +176,38 @@ public class ModuleServiceInArea {
         return new ResponseEntity<>(output, HttpStatus.OK);
     }
 
-    public ResponseEntity<List<ModuleInArea>> modules(ObjectId userId, ObjectId areaId) {
-        Area foundArea = tripRepository.findByAreaIdAndResponsibleId(areaId, userId)
-                .orElseThrow(InvalidIdException::new)
-                .getAreas().stream().filter(area -> area.getId().equals(areaId))
-                .findFirst().orElseThrow(RuntimeException::new);
+    public ResponseEntity<List<ModuleInArea>> modulesForCaller(TokenInfo caller, ObjectId areaId) {
+        if (caller.getAccesses().contains(Access.GROUP)) {
+            ObjectId groupId = groupReportService.requireGroupReportAccess(caller);
+            Area groupArea = findArea(tripRepository.findByGroupIdAndAreaId(groupId, areaId)
+                    .orElseThrow(NotAccessException::new), areaId);
+            return modulesForResponsible(groupId, groupArea);
+        }
 
+        Optional<Trip> responsibleTrip = tripRepository.findByAreaIdAndResponsibleId(areaId, caller.getUserId());
+        if (responsibleTrip.isPresent())
+            return modulesForResponsible(caller.getUserId(), findArea(responsibleTrip.get(), areaId));
+
+        Area area;
+        if (caller.getAccesses().contains(Access.ADMIN)) {
+            area = findArea(tripRepository.findByAreaId(areaId).orElseThrow(InvalidIdException::new), areaId);
+        } else {
+            ObjectId groupId = groupReportService.requireGroupReportAccess(caller);
+            area = findArea(tripRepository.findByGroupIdAndAreaId(groupId, areaId)
+                    .orElseThrow(NotAccessException::new), areaId);
+        }
+
+        // Reporting readers receive module metadata without staff identities or clinical permissions.
+        return ResponseEntity.ok(area.getModules().stream().map(module -> ModuleInArea.builder()
+                .id(module.getId())
+                .moduleId(module.getModuleId())
+                .moduleName(module.getModuleName())
+                .moduleTabName(module.getModuleTabName())
+                .accesses(Collections.singletonList(AccessInModuleArea.NONE))
+                .build()).collect(Collectors.toList()));
+    }
+
+    private ResponseEntity<List<ModuleInArea>> modulesForResponsible(ObjectId userId, Area foundArea) {
         boolean isOwner = foundArea.getOwnerId().equals(userId);
 
         List<ModuleInArea> modules = foundArea.getModules();

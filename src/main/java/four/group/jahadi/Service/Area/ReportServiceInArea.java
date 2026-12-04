@@ -602,12 +602,8 @@ public class ReportServiceInArea {
         }
     }
 
-    public void getAreaReport(
-            ObjectId userId_groupId, boolean isGroupAccess,
-            ObjectId groupId,
-            final ObjectId areaId, final ObjectId wantedModuleId,
-            HttpServletResponse response
-    ) {
+    private Area findReportArea(ObjectId userId_groupId, boolean isGroupAccess,
+                                ObjectId groupId, ObjectId areaId) {
         if(userId_groupId != null && !isGroupAccess) {
             if(groupReportService.getGroupReporterUsers(groupId).contains(userId_groupId)) {
                 isGroupAccess = true;
@@ -615,17 +611,34 @@ public class ReportServiceInArea {
             }
         }
 
-        System.out.println("############## START ###########");
-        long start = System.currentTimeMillis();
         Trip wantedTrip = userId_groupId == null ?
                 tripRepository.findByAreaId(areaId).orElseThrow(InvalidIdException::new)
                 : isGroupAccess
                 ? tripRepository.findByGroupIdAndAreaId(userId_groupId, areaId).orElseThrow(NotAccessException::new)
                 : tripRepository.findByAreaIdAndOwnerId(areaId, userId_groupId).orElseThrow(NotAccessException::new);
 
-        Area area = isGroupAccess || userId_groupId == null
+        return isGroupAccess || userId_groupId == null
                 ? findArea(wantedTrip, areaId)
                 : findArea(wantedTrip, areaId, userId_groupId);
+    }
+
+    public void getAreaReport(
+            ObjectId userId_groupId, boolean isGroupAccess,
+            ObjectId groupId,
+            final ObjectId areaId, final ObjectId wantedModuleId,
+            HttpServletResponse response
+    ) {
+        getAreaReportForModules(userId_groupId, isGroupAccess, groupId, areaId,
+                wantedModuleId == null ? null : Collections.singletonList(wantedModuleId), response);
+    }
+
+    public void getAreaReportForModules(ObjectId userId_groupId, boolean isGroupAccess, ObjectId groupId,
+                                       ObjectId areaId, List<ObjectId> moduleIds, HttpServletResponse response) {
+        Area area = findReportArea(userId_groupId, isGroupAccess, groupId, areaId);
+        Set<ObjectId> selected = moduleIds == null ? Collections.emptySet() : new LinkedHashSet<>(moduleIds);
+        boolean allModules = selected.isEmpty();
+        Set<ObjectId> available = area.getModules().stream().map(ModuleInArea::getModuleId).collect(Collectors.toSet());
+        if (!available.containsAll(selected)) throw new InvalidIdException();
 
         List<String> staticModules = List.of(
                 "پذیرش", "آموزش کودکان"
@@ -633,9 +646,9 @@ public class ReportServiceInArea {
 
         Workbook workbook = excelService.createExcel(
                 (
-                        wantedModuleId == null
+                        allModules
                                 ? Stream.of(staticModules, area.getModules()).flatMap(Collection::stream)
-                                : area.getModules().stream().filter(module -> Objects.equals(module.getModuleId(), wantedModuleId))
+                                : area.getModules().stream().filter(module -> selected.contains(module.getModuleId()))
                 ).map(module -> module instanceof ModuleInArea
                         ? ((ModuleInArea) module).getModuleName().replace("/", " ")
                         : module.toString()
@@ -643,7 +656,7 @@ public class ReportServiceInArea {
         );
 
         List<PatientJoinArea> patientsInArea = patientsInAreaRepository.findPatientsByAreaId(areaId);
-        if (wantedModuleId == null) {
+        if (allModules) {
             for (String staticModule : staticModules) {
                 Sheet sheet = null;
                 for (int j = 0; j < workbook.getNumberOfSheets(); j++) {
@@ -679,7 +692,7 @@ public class ReportServiceInArea {
                 if (patientReferral.getForms() != null)
                     patientReferral.getForms()
                             .forEach(patientForm -> doctorIds.add(patientForm.getDoctorId()));
-                if (wantedModuleId == null && patientReferral.getExperiments() != null)
+                if (allModules && patientReferral.getExperiments() != null)
                     patientReferral.getExperiments().stream().filter(Objects::nonNull)
                             .forEach(experiment -> doctorIds.add(experiment.getDoctorId()));
             });
@@ -692,7 +705,7 @@ public class ReportServiceInArea {
         for (int z = 0; z < area.getModules().size(); z++) {
             ModuleInArea areaModule = area.getModules().get(z);
             ObjectId moduleId = areaModule.getModuleId();
-            if (wantedModuleId != null && !Objects.equals(wantedModuleId, moduleId))
+            if (!allModules && !selected.contains(moduleId))
                 continue;
 
             moduleRepository.findById(moduleId).ifPresent(module -> {
@@ -717,11 +730,9 @@ public class ReportServiceInArea {
             });
         }
 
-        if (wantedModuleId == null)
+        if (allModules)
             addLaboratoryReport(workbook, patientsInArea, area.getModules(), doctors);
 
-        System.out.println((System.currentTimeMillis() - start) / 1000);
-        System.out.println("############## END ###########");
         prepareHttpServletResponse(response, workbook, "moduleReport");
     }
 
