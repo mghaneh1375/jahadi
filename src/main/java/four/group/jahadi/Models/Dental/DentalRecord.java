@@ -30,6 +30,9 @@ public class DentalRecord {
     private String consentPatientName;
     private String consentAt;
     private String consentBy;
+    private String consentSource;
+    @com.fasterxml.jackson.databind.annotation.JsonSerialize(using = four.group.jahadi.Models.ObjectIdSerialization.class)
+    private org.bson.types.ObjectId consentReceiptId;
     private List<Action> actions = new ArrayList<>();
     private List<Image> images = new ArrayList<>();
 

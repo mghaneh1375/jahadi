@@ -30,6 +30,15 @@ final class ToothChart extends View {
     child = "CHILD".equals(d.optString("dentition"));
     setContentDescription("نمودار دندان‌ها؛ برای مشاهده جزئیات لمس کنید");
     setFocusable(true);
+    setMinimumHeight(Math.round(300 * getResources().getDisplayMetrics().density));
+  }
+
+  @Override
+  protected void onMeasure(int widthSpec, int heightSpec) {
+    float density = getResources().getDisplayMetrics().density;
+    setMeasuredDimension(
+        resolveSize(Math.round((child ? 520 : 820) * density), widthSpec),
+        resolveSize(Math.round(300 * density), heightSpec));
   }
 
   static String label(String type) {
@@ -115,6 +124,7 @@ final class ToothChart extends View {
         if (actions != null)
           for (int i = 0; i < actions.length(); i++) {
             JSONObject a = actions.optJSONObject(i);
+            if (a == null) continue;
             if (a.isNull("tooth") || a.optInt("tooth") == tooth)
               bands.put(a.optString("type") + a.optBoolean("done"), a);
           }
@@ -147,7 +157,7 @@ final class ToothChart extends View {
         JSONArray imgs = data.optJSONArray("images");
         if (imgs != null)
           for (int i = 0; i < imgs.length(); i++)
-            if (imgs.optJSONObject(i).optInt("tooth") == tooth) {
+            if (imgs.optJSONObject(i) != null && imgs.optJSONObject(i).optInt("tooth") == tooth) {
               paint.setColor(0xff0f766e);
               canvas.drawCircle(38, 16, 5, paint);
               break;

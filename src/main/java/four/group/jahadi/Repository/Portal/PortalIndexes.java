@@ -20,6 +20,14 @@ public class PortalIndexes {
         .indexOps(PortalChallenge.class)
         .ensureIndex(new Index().on("expireAt", Sort.Direction.ASC).expire(0, TimeUnit.SECONDS));
     mongo
+        .indexOps(PortalReceipt.class)
+        .ensureIndex(
+            new Index()
+                .on("accountId", Sort.Direction.ASC)
+                .on("registrationId", Sort.Direction.ASC)
+                .on("moduleId", Sort.Direction.ASC)
+                .on("approvedAt", Sort.Direction.ASC));
+    mongo
         .indexOps(PortalAccount.class)
         .ensureIndex(new Index().on("identifier", Sort.Direction.ASC).unique());
   }

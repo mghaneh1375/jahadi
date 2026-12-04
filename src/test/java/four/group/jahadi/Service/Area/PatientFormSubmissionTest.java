@@ -245,7 +245,21 @@ class PatientFormSubmissionTest {
         if (failure.equals("extension")) files = new MockMultipartFile[]{new MockMultipartFile("files", "payload.exe", "application/octet-stream", new byte[]{1})};
         MockMultipartFile[] uploads = files;
         assertThrows(RuntimeException.class, () -> service.setPatientForm(user, areaId, moduleId, subModuleId, patient, List.of(data), uploads, false));
-        verifyNoInteractions(registrations, trips);
+        verify(registrations, never()).save(any());
+        verify(trips, never()).save(any());
+        if (failure.equals("oversized") || failure.equals("extension")) verifyNoInteractions(registrations, trips);
+    }
+
+    @Test
+    void unauthorizedUploadIsRejectedBeforeOpeningOrWritingFileContents() throws Exception {
+        when(trips.findByAreaIdAndResponsibleIdAndModuleId(areaId,user,moduleId)).thenReturn(Optional.empty());
+        question.setAnswerType(AnswerType.UPLOAD);
+        org.springframework.web.multipart.MultipartFile file=mock(org.springframework.web.multipart.MultipartFile.class);
+        when(file.getOriginalFilename()).thenReturn("fixture.pdf");when(file.getSize()).thenReturn(10L);
+        PatientFormData data=answer(questionId,null);data.setFileIndex(0);
+        assertThrows(four.group.jahadi.Exception.NotAccessException.class,()->service.setPatientForm(user,areaId,moduleId,subModuleId,patient,List.of(data),new org.springframework.web.multipart.MultipartFile[]{file},false));
+        verify(file,never()).getInputStream();verify(file,never()).getBytes();verify(file,never()).transferTo(any(java.io.File.class));
+        verify(registrations,never()).save(any());
     }
 
     private PatientFormData answer(ObjectId id, Object value) {

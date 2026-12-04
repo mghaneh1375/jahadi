@@ -11,6 +11,16 @@ import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.biometric.*;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.Base64;
@@ -23,6 +33,9 @@ public class MainActivity extends AppCompatActivity {
   private SecureStore store;
   private LinearLayout page;
   private TextView status;
+  private LinearProgressIndicator progress;
+  private Runnable backAction, refreshAction;
+  private JSONObject currentDental;
   private String identity = "", registration = "", module = "", keyId = "";
   private int screen = 0;
   private int revision = 0;
@@ -45,7 +58,7 @@ public class MainActivity extends AppCompatActivity {
             this,
             new androidx.activity.OnBackPressedCallback(true) {
               public void handleOnBackPressed() {
-                if (screen >= 3) areas();
+                if (backAction != null) backAction.run();
                 else finish();
               }
             });
@@ -53,7 +66,7 @@ public class MainActivity extends AppCompatActivity {
         .setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
     store = new SecureStore(this);
     try {
-      font = Typeface.createFromAsset(getAssets(), "Shabnam-FD.ttf");
+      font = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.shabnam);
     } catch (Exception ignored) {
     }
     byte[] session = store.get("session");
@@ -63,71 +76,227 @@ public class MainActivity extends AppCompatActivity {
     } else login();
   }
 
+  private int dp(int value) {
+    return Math.round(value * getResources().getDisplayMetrics().density);
+  }
+
+  private LinearLayout.LayoutParams spaced(int height) {
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, height);
+    params.bottomMargin = dp(12);
+    return params;
+  }
+
   private void layout(String title) {
     busy = false;
     revision++;
+    backAction =
+        screen == 1
+            ? (api.token.isEmpty() ? this::login : this::settings)
+            : screen == 3 || screen == 6 || screen == 7
+                ? this::areas
+                : screen == 4 || screen == 5
+                    ? this::visits
+                    : screen == 8
+                        ? this::settings
+                        : screen == 9 || screen == 10 ? this::dentalOverview : null;
+    refreshAction =
+        screen == 2
+            ? this::areas
+            : screen == 3
+                ? this::visits
+                : screen == 4
+                    ? this::drugs
+                    : screen == 5
+                        ? this::dental
+                        : screen == 7 ? this::receipts : screen == 8 ? this::keys : null;
     LinearLayout outer = new LinearLayout(this);
     outer.setOrientation(LinearLayout.VERTICAL);
-    outer.setPadding(24, 48, 24, 24);
-    outer.setBackgroundColor(Color.rgb(228, 230, 234));
+    outer.setBackgroundColor(Color.rgb(243, 247, 247));
     outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    TextView heading = new TextView(this);
-    heading.setText(title);
-    heading.setTextSize(24);
-    heading.setTextColor(Color.rgb(15, 118, 110));
-    if (font != null) heading.setTypeface(font);
-    outer.addView(heading);
+    ViewCompat.setOnApplyWindowInsetsListener(
+        outer,
+        (v, insets) -> {
+          androidx.core.graphics.Insets bars =
+              insets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+          return insets;
+        });
+    MaterialToolbar toolbar = new MaterialToolbar(this);
+    toolbar.setTitle(title);
+    toolbar.setTitleTextColor(Color.rgb(19, 78, 74));
+    toolbar.setTitleCentered(true);
+    if (backAction != null) {
+      toolbar.setNavigationIcon(R.drawable.ic_back);
+      toolbar.setNavigationContentDescription("بازگشت");
+      toolbar.setNavigationOnClickListener(
+          v -> {
+            if (!busy) backAction.run();
+          });
+    }
+    if (refreshAction != null) {
+      toolbar
+          .getMenu()
+          .add("تازه‌سازی")
+          .setIcon(R.drawable.ic_refresh)
+          .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+      toolbar.setOnMenuItemClickListener(
+          item -> {
+            if (!busy) refreshAction.run();
+            return true;
+          });
+    }
+    outer.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(64)));
+    progress = new LinearProgressIndicator(this);
+    progress.setIndeterminate(true);
+    progress.setVisibility(View.INVISIBLE);
+    outer.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
     status = new TextView(this);
+    status.setTextSize(12);
+    status.setTextColor(Color.rgb(100, 116, 139));
+    status.setPadding(dp(20), dp(4), dp(20), dp(4));
+    if (font != null) status.setTypeface(font);
     outer.addView(status);
     ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(true);
+    scroll.setClipToPadding(false);
     page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
-    scroll.addView(page);
+    page.setPadding(dp(20), dp(12), dp(20), dp(24));
+    scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
     outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (!api.token.isEmpty()) {
+      BottomNavigationView nav = new BottomNavigationView(this);
+      nav.setBackgroundColor(Color.WHITE);
+      nav.getMenu().add(0, 100, 0, "اردوهای من").setIcon(R.drawable.ic_areas);
+      nav.getMenu().add(0, 101, 1, "رضایت‌ها").setIcon(R.drawable.ic_receipt);
+      nav.getMenu().add(0, 102, 2, "تنظیمات").setIcon(R.drawable.ic_settings);
+      nav.setSelectedItemId(
+          screen == 7 ? 101 : screen == 6 || screen == 8 || screen == 1 ? 102 : 100);
+      nav.setOnItemSelectedListener(
+          item -> {
+            if (busy) return false;
+            if (item.getItemId() == 101) receipts();
+            else if (item.getItemId() == 102) settings();
+            else areas();
+            return true;
+          });
+      outer.addView(nav);
+    }
     setContentView(outer);
+    ViewCompat.requestApplyInsets(outer);
+  }
+
+  private void heading(String title, String subtitle) {
+    TextView h = new TextView(this);
+    h.setText(title);
+    h.setTextSize(23);
+    h.setTextColor(Color.rgb(19, 78, 74));
+    if (font != null) h.setTypeface(font, Typeface.BOLD);
+    page.addView(h, spaced(-2));
+    if (!subtitle.isEmpty()) {
+      TextView sub = new TextView(this);
+      sub.setText(subtitle);
+      sub.setTextSize(14);
+      sub.setTextColor(Color.rgb(100, 116, 139));
+      sub.setLineSpacing(dp(4), 1);
+      if (font != null) sub.setTypeface(font);
+      page.addView(sub, spaced(-2));
+    }
+  }
+
+  private MaterialCardView card(View content) {
+    MaterialCardView card = new MaterialCardView(this);
+    card.setRadius(dp(20));
+    card.setCardElevation(0);
+    card.setStrokeWidth(dp(1));
+    card.setStrokeColor(Color.rgb(224, 235, 233));
+    card.setCardBackgroundColor(Color.WHITE);
+    card.addView(content);
+    page.addView(card, spaced(-2));
+    return card;
   }
 
   private TextView text(String value) {
     TextView t = new TextView(this);
     t.setText(value);
-    t.setTextSize(16);
+    t.setTextSize(15);
     t.setTextColor(Color.rgb(55, 65, 81));
-    t.setPadding(16, 16, 16, 16);
+    t.setLineSpacing(dp(5), 1);
+    t.setPadding(dp(18), dp(16), dp(18), dp(16));
     t.setTextIsSelectable(true);
-    t.setBackgroundColor(Color.WHITE);
     if (font != null) t.setTypeface(font);
-    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.bottomMargin = 12;
-    page.addView(t, p);
+    card(t);
     return t;
   }
 
   private void button(String label, Runnable action) {
-    Button b = new Button(this);
+    MaterialButton b = new MaterialButton(this);
     b.setText(label);
+    b.setTextSize(15);
+    b.setAllCaps(false);
+    b.setCornerRadius(dp(16));
+    b.setMinHeight(dp(54));
+    b.setPadding(dp(16), dp(10), dp(16), dp(10));
+    b.setInsetTop(0);
+    b.setInsetBottom(0);
     if (font != null) b.setTypeface(font);
-    b.setTextColor(Color.WHITE);
-    b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(20, 184, 166)));
     b.setOnClickListener(
         v -> {
           if (!busy) action.run();
         });
-    page.addView(b, new LinearLayout.LayoutParams(-1, -2));
+    page.addView(b, spaced(-2));
+  }
+
+  private void row(String title, String details, Runnable action) {
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(18), dp(16), dp(18), dp(16));
+    TextView name = new TextView(this);
+    name.setText(title);
+    name.setTextSize(18);
+    name.setTextColor(Color.rgb(19, 78, 74));
+    if (font != null) name.setTypeface(font, Typeface.BOLD);
+    content.addView(name);
+    TextView body = new TextView(this);
+    body.setText(details + (action == null ? "" : "\nمشاهده جزئیات  ‹"));
+    body.setTextSize(14);
+    body.setTextColor(Color.rgb(100, 116, 139));
+    body.setPadding(0, dp(8), 0, 0);
+    body.setLineSpacing(dp(4), 1);
+    if (font != null) body.setTypeface(font);
+    content.addView(body);
+    MaterialCardView card = card(content);
+    if (action != null) {
+      card.setClickable(true);
+      card.setFocusable(true);
+      card.setOnClickListener(
+          v -> {
+            if (!busy) action.run();
+          });
+    }
   }
 
   private EditText input(String hint, boolean password) {
-    EditText e = new EditText(this);
-    e.setHint(hint);
+    TextInputLayout field =
+        new TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle);
+    field.setHint(hint);
+    field.setBoxCornerRadii(dp(14), dp(14), dp(14), dp(14));
+    TextInputEditText e = new TextInputEditText(field.getContext());
     e.setSingleLine(true);
     e.setTextSize(16);
-    if (password) e.setInputType(129);
-    page.addView(e, new LinearLayout.LayoutParams(-1, -2));
+    e.setInputType(password ? 129 : android.text.InputType.TYPE_CLASS_TEXT);
+    if (font != null) e.setTypeface(font);
+    field.addView(e, new LinearLayout.LayoutParams(-1, -2));
+    if (password) field.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+    page.addView(field, spaced(-2));
     return e;
   }
 
   private void run(Task task) {
     if (busy) return;
     busy = true;
+    progress.setVisibility(View.VISIBLE);
     status.setText("در حال دریافت…");
     worker.execute(
         () -> {
@@ -146,7 +315,11 @@ public class MainActivity extends AppCompatActivity {
                             : e.getMessage());
                 });
           } finally {
-            runOnUiThread(() -> busy = false);
+            runOnUiThread(
+                () -> {
+                  busy = false;
+                  progress.setVisibility(View.INVISIBLE);
+                });
           }
         });
   }
@@ -174,7 +347,7 @@ public class MainActivity extends AppCompatActivity {
           String label =
               stamp
                   + "آخرین دریافت: "
-                  + (time == null ? "—" : new String(time, StandardCharsets.UTF_8));
+                  + (time == null ? "—" : date(new String(time, StandardCharsets.UTF_8)));
           byte[] data = bytes;
           runOnUiThread(
               () -> {
@@ -201,6 +374,7 @@ public class MainActivity extends AppCompatActivity {
     keyId = "";
     registration = "";
     module = "";
+    currentDental = null;
     store.clear();
   }
 
@@ -208,7 +382,8 @@ public class MainActivity extends AppCompatActivity {
 
   private void login() {
     screen = 0;
-    layout("ورود بیمار • اثر");
+    layout("اثر • همراه بیمار");
+    heading("ورود بیمار", "سلامت شما، همیشه همراه شما");
     text(
         "اطلاعات بیمار باید توسط پذیرش ثبت شده باشد. در نخستین ورود، پس از بررسی امکان ورود، رمز"
             + " جدید تعیین کنید.");
@@ -283,8 +458,7 @@ public class MainActivity extends AppCompatActivity {
   private void areas() {
     screen = 2;
     layout("اردوهای من");
-    button("تازه‌سازی ↻", this::areas);
-    button("تنظیمات", this::settings);
+    heading("مراقبت‌های من", "برای مشاهده خدمات و داروها، یک اردو را انتخاب کنید.");
     load(
         "/areas",
         data -> {
@@ -292,8 +466,9 @@ public class MainActivity extends AppCompatActivity {
           if (a.length() == 0) text("هنوز اردویی ثبت نشده است");
           for (int i = 0; i < a.length(); i++) {
             JSONObject row = a.getJSONObject(i);
-            button(
-                row.optString("name") + " • " + date(row.optString("registeredAt")),
+            row(
+                row.optString("name"),
+                "زمان ثبت‌نام: " + date(row.optString("registeredAt")),
                 () -> {
                   registration = row.optString("id");
                   visits();
@@ -305,8 +480,7 @@ public class MainActivity extends AppCompatActivity {
   private void visits() {
     screen = 3;
     layout("خدمات و مراجعات");
-    button("اردوها", this::areas);
-    button("تازه‌سازی ↻", this::visits);
+    heading("خدمات و مراجعات", "وضعیت پذیرش و زمان مراجعه به پزشک");
     button("داروهای تجویزشده", this::drugs);
     load(
         "/areas/" + registration + "/visits",
@@ -315,29 +489,31 @@ public class MainActivity extends AppCompatActivity {
           if (rows.length() == 0) text("خدمتی ثبت نشده است");
           for (int i = 0; i < rows.length(); i++) {
             JSONObject r = rows.getJSONObject(i);
-            text(
-                r.optString("moduleName")
-                    + "\n"
-                    + (r.optBoolean("recepted") ? "پذیرش شده" : "در انتظار پذیرش")
-                    + "\nزمان پذیرش: "
-                    + date(r.optString("receptionAt")));
+            StringBuilder details =
+                new StringBuilder(r.optBoolean("recepted") ? "پذیرش شده" : "در انتظار پذیرش");
+            details.append("\nزمان پذیرش: ").append(date(r.optString("receptionAt")));
             JSONArray seen = r.optJSONArray("visits");
             if (seen != null)
               for (int j = 0; j < seen.length(); j++) {
-                JSONObject v = seen.getJSONObject(j);
-                text(
-                    "پزشک: "
-                        + available(v.optString("doctorName"))
-                        + "\nزمان ثبت فرم: "
-                        + date(v.optString("formEnteredAt")));
+                JSONObject visit = seen.optJSONObject(j);
+                if (visit == null) continue;
+                details
+                    .append("\nپزشک: ")
+                    .append(available(visit.optString("doctorName")))
+                    .append("\nزمان مراجعه: ")
+                    .append(date(visit.optString("formEnteredAt")));
               }
-            if (r.optBoolean("dental"))
-              button(
-                  "پرونده دندانپزشکی",
-                  () -> {
-                    module = r.optString("moduleId");
-                    dental();
-                  });
+            boolean dental = r.optBoolean("dental");
+            if (dental) details.append("\nنمودار دندان‌ها، اقدامات و تصاویر");
+            row(
+                r.optString("moduleName"),
+                details.toString(),
+                dental
+                    ? () -> {
+                      module = r.optString("moduleId");
+                      dental();
+                    }
+                    : null);
           }
         });
   }
@@ -345,8 +521,7 @@ public class MainActivity extends AppCompatActivity {
   private void drugs() {
     screen = 4;
     layout("داروهای من");
-    button("بازگشت", this::visits);
-    button("تازه‌سازی ↻", this::drugs);
+    heading("داروهای تجویزشده", "دستور مصرف و وضعیت تحویل داروها");
     load(
         "/areas/" + registration + "/prescriptions",
         data -> {
@@ -354,9 +529,9 @@ public class MainActivity extends AppCompatActivity {
           if (rows.length() == 0) text("دارویی ثبت نشده است");
           for (int i = 0; i < rows.length(); i++) {
             JSONObject d = rows.getJSONObject(i);
-            text(
-                d.optString("name")
-                    + "\nتعداد: "
+            row(
+                d.optString("name"),
+                "تعداد: "
                     + d.optString("amount")
                     + "\n"
                     + d.optString("howToUse")
@@ -369,7 +544,8 @@ public class MainActivity extends AppCompatActivity {
                     + "\nپزشک: "
                     + available(d.optString("doctorName"))
                     + "\n"
-                    + (d.optBoolean("dispensed") ? "تحویل شده" : "تحویل نشده"));
+                    + (d.optBoolean("dispensed") ? "تحویل شده" : "تحویل نشده"),
+                null);
           }
         });
   }
@@ -377,55 +553,120 @@ public class MainActivity extends AppCompatActivity {
   private void dental() {
     screen = 5;
     layout("دندانپزشکی");
-    button("بازگشت", this::visits);
-    button("تازه‌سازی ↻", this::dental);
     load(
         "/areas/" + registration + "/dental/" + module,
-        data -> {
-          JSONObject d = new JSONObject(new String(data, StandardCharsets.UTF_8));
-          ToothChart chart = new ToothChart(this, d, tooth -> tooth(d, tooth));
-          HorizontalScrollView scroll = new HorizontalScrollView(this);
-          scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-          scroll.addView(
-              chart,
-              new android.widget.FrameLayout.LayoutParams(
-                  (int)
-                      (("CHILD".equals(d.optString("dentition")) ? 520 : 820)
-                          * getResources().getDisplayMetrics().density),
-                  (int) (300 * getResources().getDisplayMetrics().density)));
-          page.addView(scroll);
-          text("برای مشاهده اقدامات و تصاویر، دندان را لمس کنید. رنگ راه‌راه: اقدام انجام‌نشده");
-          if (d.optBoolean("selfConsentEligible")) button("مطالعه و تأیید رضایت", () -> consent(d));
-          else text("ثبت رضایت این بیمار از طریق کادر درمان انجام می‌شود.");
-        });
+        data -> renderDental(new JSONObject(new String(data, StandardCharsets.UTF_8))));
   }
 
-  private void tooth(JSONObject d, int tooth) {
-    layout("دندان " + tooth);
-    button("نمودار", this::dental);
+  private void dentalOverview() {
+    if (currentDental == null) {
+      dental();
+      return;
+    }
+    screen = 5;
+    layout("دندانپزشکی");
+    renderDental(currentDental);
+  }
+
+  // Separate loading from rendering so tests exercise the complete screen with synthetic records.
+  void renderDental(JSONObject d) {
+    currentDental = d;
+    heading(
+        "نمودار دندان‌ها",
+        "برای دیدن همه دندان‌ها، نمودار را به چپ و راست بکشید. برای جزئیات، دندان را لمس کنید.");
+    ToothChart chart = new ToothChart(this, d, number -> tooth(d, number));
+    HorizontalScrollView scroll = new HorizontalScrollView(this);
+    scroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    scroll.setHorizontalScrollBarEnabled(true);
+    scroll.setScrollbarFadingEnabled(false);
+    scroll.addView(
+        chart,
+        new FrameLayout.LayoutParams(
+            dp("CHILD".equals(d.optString("dentition")) ? 520 : 820), dp(300)));
+    MaterialCardView chartCard = card(scroll);
+    // Give the chart a viewport independent of the vertical page's remaining height.
+    chartCard.setLayoutParams(spaced(dp(316)));
+    scroll.setLayoutParams(new FrameLayout.LayoutParams(-1, dp(316)));
+    text("رنگ یکدست: انجام شده  •  راه‌راه: انجام نشده\nنقطه سبز: تصویر پیوست دارد");
     JSONArray actions = d.optJSONArray("actions");
+    JSONArray images = d.optJSONArray("images");
+    int total = actions == null ? 0 : actions.length(), completed = 0;
+    if (actions != null)
+      for (int i = 0; i < actions.length(); i++) {
+        JSONObject action = actions.optJSONObject(i);
+        if (action != null && action.optBoolean("done")) completed++;
+      }
+    heading(
+        "اقدامات دندانپزشکی",
+        total
+            + " اقدام  •  "
+            + completed
+            + " انجام شده  •  "
+            + (total - completed)
+            + " انجام نشده");
+    if (total == 0) text("هنوز اقدامی برای دندان‌ها ثبت نشده است.");
     if (actions != null)
       for (int i = 0; i < actions.length(); i++) {
         JSONObject a = actions.optJSONObject(i);
-        if (a.isNull("tooth") || a.optInt("tooth") == tooth)
-          text(
-              ToothChart.label(a.optString("type"))
-                  + (a.isNull("tooth") ? " • همه دندان‌ها" : "")
-                  + "\n"
-                  + (a.optBoolean("done") ? "انجام شده" : "انجام نشده")
-                  + "\n"
-                  + available(a.optString("clinicianName"))
-                  + " • "
-                  + date(a.optString("createdAt")));
+        if (a == null) continue;
+        String target = a.isNull("tooth") ? "همه دندان‌ها" : "دندان " + a.optInt("tooth");
+        row(
+            ToothChart.label(a.optString("type")) + " • " + target,
+            actionDetails(a),
+            a.isNull("tooth") ? null : () -> tooth(d, a.optInt("tooth")));
       }
-    JSONArray imgs = d.optJSONArray("images");
-    if (imgs != null)
-      for (int i = 0; i < imgs.length(); i++) {
-        JSONObject image = imgs.optJSONObject(i);
-        if (image.optInt("tooth") == tooth)
-          button(
-              "دریافت / مشاهده تصویر • " + date(image.optString("createdAt")),
-              () -> image(image.optString("id")));
+    if (images != null && images.length() > 0) {
+      heading("تصاویر دندان‌ها", "تصویر را برای دریافت و مشاهده انتخاب کنید.");
+      for (int i = 0; i < images.length(); i++) {
+        JSONObject img = images.optJSONObject(i);
+        if (img == null) continue;
+        row(
+            "تصویر دندان " + img.optInt("tooth"),
+            date(img.optString("createdAt")),
+            () -> image(img.optString("id")));
+      }
+    }
+    heading("رضایت درمان", "متن رضایت را پیش از تأیید مطالعه کنید.");
+    if (!d.isNull("consentAt") && !d.optString("consentAt").isEmpty())
+      text("رضایت ثبت شده است\nزمان ثبت: " + date(d.optString("consentAt")));
+    else if (d.optBoolean("selfConsentEligible")) button("مطالعه و تأیید رضایت", () -> consent(d));
+    else text("ثبت رضایت این بیمار از طریق کادر درمان انجام می‌شود.");
+  }
+
+  private String actionDetails(JSONObject a) {
+    return (a.optBoolean("done") ? "انجام شده" : "انجام نشده")
+        + "\nپزشک: "
+        + available(a.optString("clinicianName"))
+        + "\nزمان ثبت: "
+        + date(a.optString("createdAt"));
+  }
+
+  private void tooth(JSONObject d, int number) {
+    screen = 10;
+    layout("دندان " + number);
+    heading("دندان " + number, "اقدامات ثبت‌شده و تصاویر پیوست");
+    JSONArray actions = d.optJSONArray("actions");
+    int count = 0;
+    if (actions != null)
+      for (int i = 0; i < actions.length(); i++) {
+        JSONObject a = actions.optJSONObject(i);
+        if (a == null || (!a.isNull("tooth") && a.optInt("tooth") != number)) continue;
+        count++;
+        row(
+            ToothChart.label(a.optString("type")) + (a.isNull("tooth") ? " • همه دندان‌ها" : ""),
+            actionDetails(a),
+            null);
+      }
+    if (count == 0) text("اقدامی برای این دندان ثبت نشده است.");
+    JSONArray images = d.optJSONArray("images");
+    if (images != null)
+      for (int i = 0; i < images.length(); i++) {
+        JSONObject img = images.optJSONObject(i);
+        if (img != null && img.optInt("tooth") == number)
+          row(
+              "مشاهده تصویر دندان",
+              date(img.optString("createdAt")),
+              () -> image(img.optString("id")));
       }
   }
 
@@ -446,7 +687,10 @@ public class MainActivity extends AppCompatActivity {
           ImageView view = new ImageView(this);
           view.setImageBitmap(bitmap);
           view.setAdjustViewBounds(true);
-          new AlertDialog.Builder(this).setView(view).setPositiveButton("بستن", null).show();
+          new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+              .setView(view)
+              .setPositiveButton("بستن", null)
+              .show();
         });
   }
 
@@ -455,9 +699,11 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void consent(JSONObject dental) {
+    currentDental = dental;
+    screen = 9;
     layout("رضایت دندانپزشکی");
     text(dental.optString("consentText"));
-    CheckBox agree = new CheckBox(this);
+    CheckBox agree = new MaterialCheckBox(this);
     agree.setText("متن را خواندم و رضایت دارم");
     page.addView(agree);
     button(
@@ -477,16 +723,12 @@ public class MainActivity extends AppCompatActivity {
               () -> {
                 JSONObject me = api.json("GET", "/me", null);
                 identity = me.getString("patientId");
-                byte[] saved = store.get("keyId");
-                keyId = saved == null ? "" : new String(saved, StandardCharsets.UTF_8);
-                if (keyId.isEmpty()) registerKey(() -> signConsent(dental));
-                else signConsent(dental);
+                prepareSigningKey(() -> signConsent(dental));
               });
         });
-    button("بازگشت", this::dental);
   }
 
-  private void registerKey(Runnable after) throws Exception {
+  private PublicKey generateSigningKey() throws Exception {
     KeyPairGenerator g = KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
     KeyGenParameterSpec.Builder b =
         new KeyGenParameterSpec.Builder(alias(), KeyProperties.PURPOSE_SIGN)
@@ -498,7 +740,42 @@ public class MainActivity extends AppCompatActivity {
       b.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
     else b.setUserAuthenticationValidityDurationSeconds(-1);
     g.initialize(b.build());
-    KeyPair pair = g.generateKeyPair();
+    return g.generateKeyPair().getPublic();
+  }
+
+  private void prepareSigningKey(Runnable after) throws Exception {
+    JSONArray registered =
+        new JSONArray(new String(api.call("GET", "/keys", null), StandardCharsets.UTF_8));
+    DeviceSigningKey.Choice choice =
+        DeviceSigningKey.resolve(
+            new DeviceSigningKey.Keys() {
+              @Override
+              public PublicKey current() throws Exception {
+                KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
+                keys.load(null);
+                if (!keys.containsAlias(alias()) || keys.getCertificate(alias()) == null)
+                  return null;
+                try {
+                  PrivateKey key = (PrivateKey) keys.getKey(alias(), null);
+                  if (key == null) return null;
+                  Signature.getInstance("SHA256withECDSA").initSign(key);
+                  return keys.getCertificate(alias()).getPublicKey();
+                } catch (KeyPermanentlyInvalidatedException e) {
+                  return null;
+                }
+              }
+
+              @Override
+              public PublicKey generate() throws Exception {
+                return generateSigningKey();
+              }
+            },
+            registered);
+    if (!choice.registeredId.isEmpty()) {
+      keyId = choice.registeredId;
+      after.run();
+      return;
+    }
     JSONObject c =
         api.json(
             "POST",
@@ -507,7 +784,7 @@ public class MainActivity extends AppCompatActivity {
                 "kind",
                 "key",
                 "publicKey",
-                Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+                Base64.getEncoder().encodeToString(choice.publicKey.getEncoded()),
                 "name",
                 Build.MANUFACTURER + " " + Build.MODEL));
     biometric(
@@ -515,7 +792,6 @@ public class MainActivity extends AppCompatActivity {
         () -> {
           keyId = c.optString("id");
           try {
-            store.put("keyId", keyId.getBytes(StandardCharsets.UTF_8));
             after.run();
           } catch (Exception e) {
             runOnUiThread(() -> status.setText("ثبت کلید کامل نشد؛ دوباره تلاش کنید"));
@@ -598,12 +874,12 @@ public class MainActivity extends AppCompatActivity {
   private void settings() {
     screen = 6;
     layout("تنظیمات");
-    button("اردوهای من", this::areas);
-    button("رسیدهای رضایت", this::receipts);
-    button("کلیدهای دستگاه‌ها", this::keys);
-    button("تغییر رمز", () -> password(false));
-    button(
+    heading("حساب من", "امنیت حساب و حافظه دستگاه");
+    row("کلیدهای دستگاه‌ها", "مشاهده و لغو کلیدهای امضای فعال", this::keys);
+    row("تغییر رمز", "به‌روزرسانی رمز ورود به حساب", () -> password(false));
+    row(
         "پاک کردن حافظه محلی",
+        "حذف اطلاعات دریافت‌شده از این دستگاه",
         () -> {
           String t = api.token;
           store.clear();
@@ -613,8 +889,9 @@ public class MainActivity extends AppCompatActivity {
           }
           status.setText("حافظه محلی پاک شد");
         });
-    button(
-        "خروج",
+    row(
+        "خروج از حساب",
+        "پایان دسترسی و حذف حافظه محلی",
         () -> {
           String t = api.token;
           worker.execute(
@@ -632,8 +909,8 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void keys() {
+    screen = 8;
     layout("کلیدهای امضا");
-    button("بازگشت", this::settings);
     load(
         "/keys",
         data -> {
@@ -648,7 +925,7 @@ public class MainActivity extends AppCompatActivity {
                       run(
                           () -> {
                             api.call("DELETE", "/keys/" + k.getString("id"), null);
-                            store.put("keyId", new byte[0]);
+                            if (keyId.equals(k.optString("id"))) keyId = "";
                             runOnUiThread(this::keys);
                           }));
           }
@@ -656,8 +933,8 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void receipts() {
+    screen = 7;
     layout("رسیدهای رضایت");
-    button("بازگشت", this::settings);
     load(
         "/receipts",
         data -> {
@@ -665,8 +942,10 @@ public class MainActivity extends AppCompatActivity {
           if (rows.length() == 0) text("رسیدی ثبت نشده است");
           for (int i = 0; i < rows.length(); i++) {
             JSONObject r = rows.getJSONObject(i);
-            button(
-                "دریافت PDF • " + date(r.optString("approvedAt")), () -> export(r.optString("id")));
+            row(
+                "رسید رضایت",
+                "تأیید در: " + date(r.optString("approvedAt")) + "\nدریافت فایل PDF",
+                () -> export(r.optString("id")));
           }
         });
   }

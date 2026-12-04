@@ -42,6 +42,20 @@ public class PatientAnswer {
     @JsonSerialize(using = PatientDocSerialization.class)
     private String additionalUploadedFile;
 
+    /** Identifies an existing attachment without accepting a client supplied storage filename. */
+    @org.springframework.data.annotation.Transient
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getExistingFileToken() {
+        if (uploadedFile == null && additionalUploadedFile == null) return null;
+        try {
+            String payload = String.valueOf(questionId) + "\n" + String.valueOf(uploadedFile)
+                + "\n" + String.valueOf(additionalUploadedFile);
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256").digest(
+                    payload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
     @Override
     public String toString() {
         return "{" +

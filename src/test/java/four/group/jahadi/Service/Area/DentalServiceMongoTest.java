@@ -92,7 +92,8 @@ class DentalServiceMongoTest {
             patients,
             users,
             registrations,
-            mock(PhpPdfConverter.class)
+            mock(PhpPdfConverter.class),
+            new DentalConsentEvidence(repo.getRepository(four.group.jahadi.Repository.Portal.PortalReceiptRepository.class))
         );
         moduleId = service.setup().getId();
         area = Area.builder()

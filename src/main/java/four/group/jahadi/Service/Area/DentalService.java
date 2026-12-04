@@ -38,6 +38,7 @@ public class DentalService {
     private final UserRepository users;
     private final PatientsInAreaRepository registrations;
     private final PhpPdfConverter pdf;
+    private final DentalConsentEvidence consentEvidence;
 
     private static ResponseStatusException error(
         HttpStatus status,
@@ -163,10 +164,20 @@ public class DentalService {
             record.setModuleId(module.toString());
             record.setVersion(0L);
         }
-        String dentition = patients
-            .findById(patient)
-            .map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name())
-            .orElse("ADULT");
+        if (record.getActions().isEmpty() && record.getImages().isEmpty()) {
+            record.setDentition(resolveDentition(
+                registration, patients.findById(patient).orElse(null), modules
+            ));
+        }
+        return consentEvidence.apply(record, registration);
+    }
+
+    /** Shared read-only dentition rule for staff and initial patient consent views. */
+    public static String resolveDentition(
+        PatientsInArea registration, Patient patient, ModuleRepository modules
+    ) {
+        String dentition = patient == null || patient.getAgeType() == null
+            ? "ADULT" : patient.getAgeType().name();
         for (var referral : registration.getReferrals()) {
             if (referral.getForms() == null) continue;
             for (var form : referral.getForms()) {
@@ -183,10 +194,7 @@ public class DentalService {
                     ) dentition = answer.getAnswer().toString();
             }
         }
-        if (
-            record.getActions().isEmpty() && record.getImages().isEmpty()
-        ) record.setDentition(dentition);
-        return record;
+        return dentition;
     }
 
     private void version(DentalRecord r, Long v) {

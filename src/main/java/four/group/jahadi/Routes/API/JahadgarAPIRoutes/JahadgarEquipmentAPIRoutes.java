@@ -91,10 +91,10 @@ public class JahadgarEquipmentAPIRoutes extends Router {
             @RequestParam(required = false, value = "equipmentType") String equipmentType,
             @RequestParam(required = false, value = "rowNo") String rowNo,
             @RequestParam(required = false, value = "shelfNo") String shelfNo,
-            @RequestParam(required = false, value = "fromBuyAt") LocalDateTime fromBuyAt,
-            @RequestParam(required = false, value = "toBuyAt") LocalDateTime toBuyAt,
-            @RequestParam(required = false, value = "fromGuaranteeExpireAt") LocalDateTime fromGuaranteeExpireAt,
-            @RequestParam(required = false, value = "toGuaranteeExpireAt") LocalDateTime toGuaranteeExpireAt
+            @RequestParam(required = false, value = "fromBuyAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromBuyAt,
+            @RequestParam(required = false, value = "toBuyAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime toBuyAt,
+            @RequestParam(required = false, value = "fromGuaranteeExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromGuaranteeExpireAt,
+            @RequestParam(required = false, value = "toGuaranteeExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime toGuaranteeExpireAt
     ) throws UnAuthException, NotActivateAccountException {
         TokenInfo fullTokenInfo = getFullTokenInfo(request);
         if(!fullTokenInfo.getAccesses().contains(Access.GROUP)) {

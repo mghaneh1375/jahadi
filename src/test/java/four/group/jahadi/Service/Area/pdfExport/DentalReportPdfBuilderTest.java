@@ -8,7 +8,6 @@ import four.group.jahadi.Models.Dental.*;
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Tests.Modules.SubModules.Gharbal.DentalScreening;
 import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.file.*;
 import java.time.LocalDateTime;
@@ -24,6 +23,10 @@ class DentalReportPdfBuilderTest {
   final LocalDateTime at = LocalDateTime.of(2026, 3, 21, 10, 45);
 
   String report(String dentition, boolean longReport) throws Exception {
+    return report(dentition, longReport, false);
+  }
+
+  String report(String dentition, boolean longReport, boolean mobile) throws Exception {
     Patient patient =
         Patient.builder()
             .name("بیمار آزمایشی <script>alert(1)</script>")
@@ -40,6 +43,11 @@ class DentalReportPdfBuilderTest {
     record.setConsentText("متن رضایت ذخیره‌شده & کامل\nخط دوم رضایت");
     record.setConsentPatientName("نام زمان رضایت");
     record.setConsentBy(doctor.toString());
+    if (mobile) {
+      record.setConsentSource("PATIENT_MOBILE");
+      record.setConsentReceiptId(new ObjectId("000000000000000000000123"));
+      record.setConsentAt("2026-03-21T07:15:00Z");
+    }
     List<String> types =
         "CHILD".equals(dentition)
             ? List.of(
@@ -84,7 +92,8 @@ class DentalReportPdfBuilderTest {
     var dentalSection = DentalScreening.make();
     Module base =
         Module.builder()
-            .name("غربالگری دندانپزشکی").semanticKey("DENTAL_SCREENING")
+            .name("غربالگری دندانپزشکی")
+            .semanticKey("DENTAL_SCREENING")
             .subModules(List.of(dentalSection, external))
             .build();
     base.setId(basic);
@@ -288,5 +297,14 @@ class DentalReportPdfBuilderTest {
     assertTrue(html.contains("رضایت‌نامه ثبت نشده است"));
     assertFalse(html.contains("تصویری ذخیره نشده است"));
     assertFalse(html.contains("null"));
+  }
+
+  @Test
+  void mobileConsentReportUsesPatientProvenanceAndReceipt() throws Exception {
+    String html = report("ADULT", false, true);
+    assertTrue(html.contains("تأیید بیمار با برنامه همراه"));
+    assertTrue(html.contains("000000000000000000000123"));
+    assertEquals(
+        DentalReportPdfBuilder.date(at), DentalReportPdfBuilder.date("2026-03-21T07:15:00Z"));
   }
 }

@@ -36,6 +36,7 @@ public class PatientPortalService {
   private final UserRepository users;
   private final PortalPrescriptionRepository prescriptions;
   private final PortalDentalRecordRepository dentalRecords;
+  private final four.group.jahadi.Service.Area.DentalConsentEvidence consentEvidence;
   private final PortalDentalImageRepository dentalImages;
   private final PortalAccountRepository accounts;
   private final PortalKeyRepository signingKeys;
@@ -118,8 +119,9 @@ public class PatientPortalService {
 
   private boolean eligible(PortalAccount a) {
     Patient p = patient(a);
-    return p.isPortalSelfConsentEligible()
-        && p.getAgeType() != four.group.jahadi.Enums.AgeType.CHILD;
+    return p.getAgeType() == four.group.jahadi.Enums.AgeType.ADULT
+        || (p.getAgeType() == four.group.jahadi.Enums.AgeType.CHILD
+            && p.isPortalSelfConsentEligible());
   }
 
   public PortalAccount account(String token, boolean ignored) {
@@ -220,7 +222,7 @@ public class PatientPortalService {
     Patient unique = uniquePatient(p.getIdentifier());
     if (!unique.getId().equals(patientId)) throw fail(HttpStatus.CONFLICT, "شناسه تکراری");
     p.setPortalSelfConsentEligible(
-        eligible && p.getAgeType() != four.group.jahadi.Enums.AgeType.CHILD);
+        eligible && p.getAgeType() == four.group.jahadi.Enums.AgeType.CHILD);
     p.setPortalVerifiedBy(staff);
     patientRepository.save(p);
     PortalAccount a = accounts.findByIdentifier(p.getIdentifier()).orElse(null);
@@ -361,9 +363,28 @@ public class PatientPortalService {
     PatientsInArea r = registration(a, reg);
     if (safe(r.getReferrals()).stream().noneMatch(x -> text(x.getModuleId()).equals(module)))
       throw fail(HttpStatus.NOT_FOUND, "ارجاع یافت نشد");
-    return dentalRecords
-        .findByRegistrationIdAndModuleId(r.getId().toHexString(), module)
-        .orElseThrow(() -> fail(HttpStatus.NOT_FOUND, "پرونده یافت نشد"));
+    modules
+        .findById(oid(module))
+        .filter(m -> "DENTAL".equals(m.getKind()))
+        .orElseThrow(() -> fail(HttpStatus.NOT_FOUND, "ماژول دندانپزشکی یافت نشد"));
+    DentalRecord record =
+        dentalRecords
+            .findByRegistrationIdAndModuleId(r.getId().toHexString(), module)
+            .orElseGet(
+                () -> {
+                  // Reception/referral precedes the first clinical save. Match the staff's unsaved
+                  // view
+                  // and canonical ID, so consent can be signed before any treatment record exists.
+                  DentalRecord initial = new DentalRecord();
+                  initial.setId(r.getId() + ":" + module);
+                  initial.setRegistrationId(r.getId().toHexString());
+                  initial.setAreaId(r.getAreaId().toHexString());
+                  initial.setPatientId(r.getPatientId().toHexString());
+                  initial.setModuleId(module);
+                  initial.setDentition(DentalService.resolveDentition(r, patient(a), modules));
+                  return initial;
+                });
+    return consentEvidence.apply(record, r);
   }
 
   public Map<String, Object> dental(String token, String reg, String module) {
@@ -399,7 +420,11 @@ public class PatientPortalService {
         "consentText",
         d.getConsentText() == null ? DentalService.CONSENT : d.getConsentText(),
         "selfConsentEligible",
-        eligible(a));
+        eligible(a),
+        "consentAt",
+        d.getConsentAt(),
+        "consentSource",
+        d.getConsentSource());
   }
 
   public DentalImage image(String token, String reg, String module, String image) {
@@ -416,7 +441,16 @@ public class PatientPortalService {
     PortalAccount a = account(token, false);
     List<Map<String, Object>> out = new ArrayList<>();
     for (PortalKey k : signingKeys.findByAccountId(a.getId()))
-      out.add(obj("id", k.getId(), "name", k.getName(), "revoked", k.isRevoked()));
+      out.add(
+          obj(
+              "id",
+              k.getId(),
+              "name",
+              k.getName(),
+              "revoked",
+              k.isRevoked(),
+              "publicKey",
+              k.getPublicKey()));
     return out;
   }
 
@@ -496,31 +530,11 @@ public class PatientPortalService {
   }
 
   public static PublicKey decodeKey(String value) {
-    try {
-      PublicKey k =
-          KeyFactory.getInstance("EC")
-              .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(value)));
-      java.security.interfaces.ECPublicKey ec = (java.security.interfaces.ECPublicKey) k;
-      AlgorithmParameters p = AlgorithmParameters.getInstance("EC");
-      p.init(new ECGenParameterSpec("secp256r1"));
-      ECParameterSpec expected = p.getParameterSpec(ECParameterSpec.class);
-      if (!ec.getParams().getOrder().equals(expected.getOrder()))
-        throw new IllegalArgumentException();
-      return k;
-    } catch (Exception e) {
-      throw fail(HttpStatus.BAD_REQUEST, "کلید P-256 نامعتبر");
-    }
+    return four.group.jahadi.Security.PatientSignatures.decodeKey(value);
   }
 
   public static boolean verify(String publicKey, String payload, String signature) {
-    try {
-      Signature s = Signature.getInstance("SHA256withECDSA");
-      s.initVerify(decodeKey(publicKey));
-      s.update(Base64.getDecoder().decode(payload));
-      return s.verify(Base64.getDecoder().decode(signature));
-    } catch (Exception e) {
-      return false;
-    }
+    return four.group.jahadi.Security.PatientSignatures.verify(publicKey, payload, signature);
   }
 
   public Map<String, Object> complete(String token, String id, String signature) {

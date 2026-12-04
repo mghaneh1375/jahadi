@@ -1095,6 +1095,48 @@ public class PatientServiceInArea {
         Module module = moduleRepository.findById(moduleId).orElseThrow(InvalidIdException::new);
         SubModule wantedSubModule = module.getSubModules().stream().filter(subModule -> subModule.getId().equals(subModuleId)).findFirst().orElseThrow(InvalidIdException::new);
 
+        Trip trip = tripRepository.findByAreaIdAndResponsibleIdAndModuleId(
+                areaId, userId, moduleId
+        ).orElseThrow(NotAccessException::new);
+
+        Area area = AreaUtils.findStartedArea(trip, areaId, isPrivilegeAccess);
+        AreaUtils.findModule(
+                area, moduleId,
+                userId.equals(area.getOwnerId()) || isPrivilegeAccess ? null : userId
+        );
+
+        PatientsInArea patientInArea =
+                patientsInAreaRepository.findByAreaIdAndPatientId(areaId, patientId).orElseThrow(InvalidIdException::new);
+
+        Optional<PatientReferral> optionalPatientReferral =
+                patientInArea.getReferrals().stream()
+                        .filter(patientReferral -> patientReferral.getModuleId().equals(moduleId))
+                        .reduce((first, second) -> second);
+
+        if (optionalPatientReferral.isEmpty())
+            throw new RuntimeException("بیمار مدنظر در ماژول مدنظر پذیرش نشده است");
+
+        Map<ObjectId, List<PatientAnswer>> fileCandidates = new HashMap<>();
+        if (optionalPatientReferral.get().getForms() != null) {
+            optionalPatientReferral.get().getForms().stream()
+                .filter(form -> subModuleId.equals(form.getSubModuleId()))
+                .findFirst().ifPresent(form -> {
+                    if (form.getAnswers() != null) for (PatientAnswer answer : form.getAnswers())
+                        if (answer != null && answer.getQuestionId() != null)
+                            fileCandidates.computeIfAbsent(answer.getQuestionId(), key -> new ArrayList<>()).add(answer);
+                });
+        }
+        Map<PatientFormData, PatientAnswer> previousFiles = new IdentityHashMap<>();
+        for (PatientFormData data : formData) if (data.isRetainExistingFile()) {
+            List<PatientAnswer> candidates = fileCandidates.getOrDefault(data.getQuestionId(), Collections.emptyList());
+            String token = data.getExistingFileToken();
+            PatientAnswer previous = token == null || token.isEmpty()
+                ? (candidates.size() == 1 ? candidates.get(0) : null)
+                : candidates.stream().filter(answer -> token.equals(answer.getExistingFileToken())).findFirst().orElse(null);
+            if (previous == null) throw new RuntimeException("پیوست قبلی یافت نشد یا تغییر کرده است؛ فرم را تازه‌سازی کنید");
+            previousFiles.put(data, previous);
+        }
+
         List<ObjectId> mandatoryQuestionIds = getMandatoryQuestionIds(wantedSubModule.getQuestions());
         HashMap<ObjectId, A> allQuestions = getSubModuleAllQuestions(wantedSubModule.getQuestions());
 
@@ -1113,7 +1155,9 @@ public class PatientServiceInArea {
                                             data.getAnswer() != null &&
                                             !data.getAnswer().toString().isEmpty()
                                     ) || (a.getAnswerType().equals(AnswerType.UPLOAD) &&
-                                            data.getFileIndex() != null && data.getFileIndex() >= 0)
+                                            ((data.getFileIndex() != null && data.getFileIndex() >= 0)
+                                                || (data.isRetainExistingFile() && previousFiles.containsKey(data)
+                                                    && previousFiles.get(data).getUploadedFile() != null)))
                             )
                     ).findFirst();
             return tmp.isEmpty();
@@ -1201,16 +1245,16 @@ public class PatientServiceInArea {
             }
         }
 
-        List<String> filenames = new ArrayList<>();
+        Map<Integer, String> filenames = new HashMap<>();
         for (PatientFormData data : formData) {
             if (data.getFileIndex() != null && data.getFileIndex() != -1) {
                 String filename = uploadFile(appMode, files[data.getFileIndex()], UPLOAD_FOLDER);
                 if (filename == null) {
-                    for (String file : filenames)
+                    for (String file : filenames.values())
                         removeFile(appMode, file, UPLOAD_FOLDER);
                     throw new RuntimeException("خطای ناشناخته هنگام بارگداری فایل");
                 }
-                filenames.add(filename);
+                filenames.put(data.getFileIndex(), filename);
             }
         }
 
@@ -1226,6 +1270,9 @@ public class PatientServiceInArea {
                             (
                                     a.getAnswerType().equals(AnswerType.UPLOAD) &&
                                             (data.getFileIndex() == null || data.getFileIndex() == -1)
+                                                && !(data.isRetainExistingFile()
+                                                    && previousFiles.containsKey(data)
+                                                    && previousFiles.get(data).getUploadedFile() != null)
                             )
             )
                 continue;
@@ -1235,8 +1282,11 @@ public class PatientServiceInArea {
                     .questionId(data.getQuestionId())
                     .build();
 
-            if (a.getAnswerType().equals(AnswerType.UPLOAD))
+            if (a.getAnswerType().equals(AnswerType.UPLOAD)) {
                 patientAnswer.setUploadedFile(filenames.get(data.getFileIndex()));
+                if (patientAnswer.getUploadedFile() == null && data.isRetainExistingFile())
+                    patientAnswer.setUploadedFile(previousFiles.get(data).getUploadedFile());
+            }
             else
                 patientAnswer.setAnswer(data.getAnswer());
 
@@ -1261,33 +1311,15 @@ public class PatientServiceInArea {
                 patientAnswer.setSampleInfoDesc(data.getSampleInfoDesc());
 
             if (a.getCanUploadFile() && data.getFileIndex() != null &&
-                    data.getFileIndex() != -1 && filenames.size() > data.getFileIndex()
+                    data.getFileIndex() != -1 && filenames.containsKey(data.getFileIndex())
             )
                 patientAnswer.setAdditionalUploadedFile(filenames.get(data.getFileIndex()));
+            else if (a.getCanUploadFile() && data.isRetainExistingFile()
+                    && previousFiles.containsKey(data))
+                patientAnswer.setAdditionalUploadedFile(previousFiles.get(data).getAdditionalUploadedFile());
 
             patientAnswers.add(patientAnswer);
         }
-
-        Trip trip = tripRepository.findByAreaIdAndResponsibleIdAndModuleId(
-                areaId, userId, moduleId
-        ).orElseThrow(NotAccessException::new);
-
-        Area area = AreaUtils.findStartedArea(trip, areaId, isPrivilegeAccess);
-        AreaUtils.findModule(
-                area, moduleId,
-                userId.equals(area.getOwnerId()) || isPrivilegeAccess ? null : userId
-        );
-
-        PatientsInArea patientInArea =
-                patientsInAreaRepository.findByAreaIdAndPatientId(areaId, patientId).orElseThrow(InvalidIdException::new);
-
-        Optional<PatientReferral> optionalPatientReferral =
-                patientInArea.getReferrals().stream()
-                        .filter(patientReferral -> patientReferral.getModuleId().equals(moduleId))
-                        .reduce((first, second) -> second);
-
-        if (optionalPatientReferral.isEmpty())
-            throw new RuntimeException("بیمار مدنظر در ماژول مدنظر پذیرش نشده است");
 
         if (DentalDefinitionLookup.isScreening(moduleRepository, moduleId, subModuleId)) {
             String requested = patientAnswers.stream().filter(a -> DentalDefinitionLookup.isDentition(moduleRepository, moduleId, subModuleId, a.getQuestionId())).map(a -> String.valueOf(a.getAnswer())).findFirst().orElseGet(() -> patientRepository.findById(patientId).map(p -> p.getAgeType() == null ? "ADULT" : p.getAgeType().name()).orElse("ADULT"));

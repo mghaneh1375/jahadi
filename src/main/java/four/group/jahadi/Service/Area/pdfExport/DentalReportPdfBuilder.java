@@ -186,7 +186,9 @@ public final class DentalReportPdfBuilder {
         else {
             b.line("نام بیمار هنگام ثبت", record.getConsentPatientName());
             b.line("متن کامل ذخیره‌شده", record.getConsentText());
-            b.line("ثبت‌کننده", b.person(record.getConsentBy(), null));
+            b.line("ثبت‌کننده", "PATIENT_MOBILE".equals(record.getConsentSource())
+                ? "تأیید بیمار با برنامه همراه" : b.person(record.getConsentBy(), null));
+            if (record.getConsentReceiptId() != null) b.line("شناسه رسید رضایت", record.getConsentReceiptId().toHexString());
             b.line("زمان ثبت رضایت", date(record.getConsentAt()));
         }
         b.chunk();
@@ -373,7 +375,9 @@ public final class DentalReportPdfBuilder {
     public static String date(String value) {
         if (value == null) return null;
         try {
-            return date(LocalDateTime.parse(value));
+            return date(value.endsWith("Z")
+                ? LocalDateTime.ofInstant(java.time.Instant.parse(value), ZoneId.of("Asia/Tehran"))
+                : LocalDateTime.parse(value));
         } catch (java.time.format.DateTimeParseException e) {
             return value;
         }

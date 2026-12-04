@@ -111,6 +111,27 @@ class PatientWorkflowRouteTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void nativeRetentionFlagsBindWithoutChangingLegacyFields() throws Exception {
+        String forms="[{\"questionId\":\""+question+"\",\"retainExistingFile\":true,\"existingFileToken\":\"scoped-token\"}]";
+        mvc.perform(formRequest().param("forms",forms)).andExpect(status().isOk());
+        ArgumentCaptor<List<PatientFormData>> data=ArgumentCaptor.forClass(List.class);
+        verify(service).setPatientForm(eq(user),eq(area),eq(module),eq(subModule),eq(patient),data.capture(),any(),eq(false));
+        assertTrue(data.getValue().get(0).isRetainExistingFile());assertEquals("scoped-token",data.getValue().get(0).getExistingFileToken());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void nativeMultipartScalarFormsPartBindsWithoutPuttingAnswersInTheUrl() throws Exception {
+        String forms="[{\"questionId\":\""+question+"\",\"answer\":\"multipart-body-answer\"}]";
+        mvc.perform(formRequest().part(new org.springframework.mock.web.MockPart("forms",forms.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+            .andExpect(status().isOk());
+        ArgumentCaptor<List<PatientFormData>> data=ArgumentCaptor.forClass(List.class);
+        verify(service).setPatientForm(eq(user),eq(area),eq(module),eq(subModule),eq(patient),data.capture(),any(),eq(false));
+        assertEquals("multipart-body-answer",data.getValue().get(0).getAnswer());
+    }
+
     private String receptionPath() {
         return "/api/region/patient/setReceptionStatusOfPatient/" + area + "/" + module + "/" + patient;
     }

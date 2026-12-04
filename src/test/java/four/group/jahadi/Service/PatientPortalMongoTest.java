@@ -85,6 +85,8 @@ class PatientPortalMongoTest {
                 mock(four.group.jahadi.Repository.FilterableRepository.class)),
             repos.getRepository(PortalPrescriptionRepository.class),
             repos.getRepository(PortalDentalRecordRepository.class),
+            new four.group.jahadi.Service.Area.DentalConsentEvidence(
+                repos.getRepository(PortalReceiptRepository.class)),
             repos.getRepository(PortalDentalImageRepository.class),
             accountRepo,
             repos.getRepository(PortalKeyRepository.class),
@@ -215,19 +217,101 @@ class PatientPortalMongoTest {
   }
 
   @Test
-  void childCannotBeMarkedEligible() {
+  void receptionApprovedChildCanSignConsent() throws Exception {
     p.setAgeType(four.group.jahadi.Enums.AgeType.CHILD);
     mongo.save(p);
     service.provision(staff, area, patientId, false, true);
-    assertFalse(service.me(active()).get("selfConsentEligible").equals(true));
+    String module = consentRegistration(), token = active();
+    enroll(token);
+    assertEquals(true, service.me(token).get("selfConsentEligible"));
+    assertEquals(
+        true,
+        service
+            .dental(token, registration.getId().toHexString(), module)
+            .get("selfConsentEligible"));
+    Map<String, Object> request = consent(token, module);
+    service.complete(token, (String) request.get("id"), sign(request));
+    assertEquals(1, service.receipts(token).size());
   }
 
-  String consentRegistration() {
-    String module = new ObjectId().toHexString();
-    PatientReferral ref = PatientReferral.builder().moduleId(new ObjectId(module)).build();
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void adultCanSignWithoutReceptionFlag(boolean missingField) throws Exception {
+    p.setPortalSelfConsentEligible(false);
+    mongo.save(p);
+    if (missingField)
+      mongo.updateFirst(
+          org.springframework.data.mongodb.core.query.Query.query(
+              org.springframework.data.mongodb.core.query.Criteria.where("id").is(patientId)),
+          new org.springframework.data.mongodb.core.query.Update()
+              .unset("portalSelfConsentEligible")
+              .unset("portalVerifiedBy"),
+          Patient.class);
+    String module = consentRegistration(), token = active();
+    enroll(token);
+    assertEquals(true, service.me(token).get("selfConsentEligible"));
+    assertEquals(
+        true,
+        service
+            .dental(token, registration.getId().toHexString(), module)
+            .get("selfConsentEligible"));
+    Map<String, Object> request = consent(token, module);
+    service.complete(token, (String) request.get("id"), sign(request));
+    assertEquals(1, service.receipts(token).size());
+  }
+
+  @Test
+  void childWithoutApprovalCannotRequestConsent() throws Exception {
+    p.setAgeType(four.group.jahadi.Enums.AgeType.CHILD);
+    p.setPortalSelfConsentEligible(false);
+    mongo.save(p);
+    String module = consentRegistration(), token = active();
+    enroll(token);
+    assertEquals(false, service.me(token).get("selfConsentEligible"));
+    assertEquals(
+        false,
+        service
+            .dental(token, registration.getId().toHexString(), module)
+            .get("selfConsentEligible"));
+    assertThrows(
+        org.springframework.web.server.ResponseStatusException.class, () -> consent(token, module));
+    assertTrue(service.receipts(token).isEmpty());
+  }
+
+  @Test
+  void childApprovalIsRecheckedBeforeCompletingConsent() throws Exception {
+    p.setAgeType(four.group.jahadi.Enums.AgeType.CHILD);
+    mongo.save(p);
+    service.provision(staff, area, patientId, false, true);
+    String module = consentRegistration(), token = active();
+    enroll(token);
+    Map<String, Object> request = consent(token, module);
+    service.provision(staff, area, patientId, false, false);
+    assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () -> service.complete(token, (String) request.get("id"), sign(request)));
+    assertTrue(service.receipts(token).isEmpty());
+  }
+
+  String receivedDentalReferral() {
+    var definition =
+        four.group.jahadi.Models.Module.builder()
+            .name("Synthetic dentistry")
+            .kind("DENTAL")
+            .build();
+    definition.createId();
+    mongo.save(definition);
+    String module = definition.getId().toHexString();
+    PatientReferral ref =
+        PatientReferral.builder().moduleId(definition.getId()).recepted(true).build();
     ref.createId();
     registration.setReferrals(Collections.singletonList(ref));
     mongo.save(registration);
+    return module;
+  }
+
+  String consentRegistration() {
+    String module = receivedDentalReferral();
     DentalRecord d = new DentalRecord();
     d.setId("synthetic-dental");
     d.setRegistrationId(registration.getId().toHexString());
@@ -237,6 +321,226 @@ class PatientPortalMongoTest {
     d.setConsentText("Synthetic exact consent");
     mongo.save(d);
     return module;
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"ADULT", "CHILD"})
+  void receivedPatientCanOpenDentalBeforeAnyClinicalSave(String age) {
+    p.setAgeType(four.group.jahadi.Enums.AgeType.valueOf(age));
+    mongo.save(p);
+    String module = receivedDentalReferral(), token = active();
+    assertTrue(mongo.findAll(DentalRecord.class).isEmpty());
+    Map<String, Object> view = service.dental(token, registration.getId().toHexString(), module);
+    assertEquals(registration.getId() + ":" + module, view.get("id"));
+    assertEquals(age, view.get("dentition"));
+    assertEquals(four.group.jahadi.Service.Area.DentalService.CONSENT, view.get("consentText"));
+    assertTrue(((List<?>) view.get("actions")).isEmpty());
+    assertTrue(((List<?>) view.get("images")).isEmpty());
+    assertFalse(view.containsKey("forms"));
+    assertTrue(
+        mongo.findAll(DentalRecord.class).isEmpty(), "Reading must not create clinical records");
+  }
+
+  @Test
+  void receivedAdultCanSignBeforeAnyClinicalSave() throws Exception {
+    p.setPortalSelfConsentEligible(false);
+    mongo.save(p);
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    String signature = sign(challenge);
+    service.complete(token, (String) challenge.get("id"), signature);
+    service.complete(token, (String) challenge.get("id"), signature);
+    PortalReceipt receipt = mongo.findAll(PortalReceipt.class).get(0);
+    assertEquals(1, service.receipts(token).size());
+    assertEquals(registration.getId() + ":" + module, receipt.getRecordId());
+    assertEquals(four.group.jahadi.Service.Area.DentalService.CONSENT, receipt.getConsentText());
+    assertTrue(
+        PatientPortalService.verify(
+            receipt.getPublicKey(), receipt.getPayload(), receipt.getSignature()));
+    assertTrue(mongo.findAll(DentalRecord.class).isEmpty());
+  }
+
+  @Test
+  void initialConsentSurvivesFirstClinicalSaveWithSameText() throws Exception {
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    DentalRecord record = new DentalRecord();
+    record.setId(registration.getId() + ":" + module);
+    record.setRegistrationId(registration.getId().toHexString());
+    record.setModuleId(module);
+    mongo.save(record);
+    service.complete(token, (String) challenge.get("id"), sign(challenge));
+    assertEquals(1, service.receipts(token).size());
+    assertNull(mongo.findById(record.getId(), DentalRecord.class).getConsentAt());
+  }
+
+  @Test
+  void initialConsentRejectsChangedTextOnFirstClinicalSave() throws Exception {
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    DentalRecord record = new DentalRecord();
+    record.setId(registration.getId() + ":" + module);
+    record.setRegistrationId(registration.getId().toHexString());
+    record.setModuleId(module);
+    record.setConsentText("New consent wording");
+    mongo.save(record);
+    var error =
+        assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> service.complete(token, (String) challenge.get("id"), sign(challenge)));
+    assertEquals(org.springframework.http.HttpStatus.CONFLICT, error.getStatus());
+    assertTrue(service.receipts(token).isEmpty());
+  }
+
+  @Test
+  void emptyDentalPreviewStillRequiresOwnReferralToDentalModule() {
+    String module = receivedDentalReferral(), token = active();
+    assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () -> service.dental(token, new ObjectId().toHexString(), module));
+    assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () ->
+            service.dental(
+                token, registration.getId().toHexString(), new ObjectId().toHexString()));
+    var definition = mongo.findById(new ObjectId(module), four.group.jahadi.Models.Module.class);
+    definition.setKind("DYNAMIC");
+    mongo.save(definition);
+    var error =
+        assertThrows(
+            org.springframework.web.server.ResponseStatusException.class,
+            () -> service.dental(token, registration.getId().toHexString(), module));
+    assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, error.getStatus());
+    assertTrue(mongo.findAll(DentalRecord.class).isEmpty());
+  }
+
+  four.group.jahadi.Service.Area.DentalService clinicalService(String module) {
+    var repositories = new MongoRepositoryFactory(mongo);
+    Area clinicalArea =
+        Area.builder()
+            .id(area)
+            .name("Synthetic clinical area")
+            .ownerId(staff)
+            .dates(
+                List.of(
+                    AreaDates.builder().start(java.time.LocalDateTime.now().minusHours(1)).build()))
+            .modules(List.of(ModuleInArea.builder().moduleId(new ObjectId(module)).build()))
+            .build();
+    when(trips.findByAreaId(area))
+        .thenReturn(Optional.of(Trip.builder().areas(List.of(clinicalArea)).build()));
+    return new four.group.jahadi.Service.Area.DentalService(
+        mongo,
+        trips,
+        repositories.getRepository(
+            four.group.jahadi.Repository.ModuleRepository.class,
+            mock(four.group.jahadi.Repository.FilterableRepository.class)),
+        repositories.getRepository(
+            four.group.jahadi.Repository.PatientRepository.class,
+            mock(four.group.jahadi.Repository.FilterableRepository.class)),
+        repositories.getRepository(
+            four.group.jahadi.Repository.UserRepository.class,
+            mock(four.group.jahadi.Repository.FilterableRepository.class)),
+        repositories.getRepository(
+            four.group.jahadi.Repository.Area.PatientsInAreaRepository.class,
+            mock(four.group.jahadi.Repository.FilterableRepository.class)),
+        mock(PhpPdfConverter.class),
+        new four.group.jahadi.Service.Area.DentalConsentEvidence(
+            repositories.getRepository(PortalReceiptRepository.class)));
+  }
+
+  @Test
+  void mobileReceiptAppearsForStaffAndUnlocksTreatment() throws Exception {
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    service.complete(token, (String) challenge.get("id"), sign(challenge));
+    // Covers receipts saved by the old backend too: no clinical write happened at signing.
+    assertTrue(mongo.findAll(DentalRecord.class).isEmpty());
+    PortalReceipt receipt = mongo.findAll(PortalReceipt.class).get(0);
+    service.revoke(token, signingKey);
+    var clinical = clinicalService(module);
+    DentalRecord view = clinical.get(staff, area, patientId, new ObjectId(module), false);
+    assertEquals(receipt.getApprovedAt(), view.getConsentAt());
+    assertEquals(receipt.getConsentText(), view.getConsentText());
+    assertEquals(receipt.getId(), view.getConsentReceiptId());
+    assertEquals("PATIENT_MOBILE", view.getConsentSource());
+    assertEquals(
+        receipt.getApprovedAt(),
+        service.dental(token, registration.getId().toHexString(), module).get("consentAt"));
+    DentalRecord.Action action = new DentalRecord.Action();
+    action.setType("SCALING");
+    DentalRecord saved =
+        clinical.action(staff, area, patientId, new ObjectId(module), 0L, null, action, false);
+    assertEquals(1, saved.getActions().size());
+    assertEquals(
+        receipt.getId(), mongo.findById(saved.getId(), DentalRecord.class).getConsentReceiptId());
+  }
+
+  @Test
+  void oneKeySignsTwoAreasButConsentDoesNotCarryBetweenThem() throws Exception {
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> first = consent(token, module);
+    service.complete(token, (String) first.get("id"), sign(first));
+    var second =
+        PatientsInArea.builder()
+            .patientId(patientId)
+            .areaId(new ObjectId())
+            .referrals(
+                List.of(
+                    PatientReferral.builder()
+                        .moduleId(new ObjectId(module))
+                        .recepted(true)
+                        .build()))
+            .build();
+    second.createId();
+    mongo.save(second);
+    assertNull(service.dental(token, second.getId().toHexString(), module).get("consentAt"));
+    Map<String, Object> challenge =
+        service.challenge(
+            token, "consent", "", "", second.getId().toHexString(), module, signingKey);
+    service.complete(token, (String) challenge.get("id"), sign(challenge));
+    assertEquals(1, service.keys(token).size());
+    assertEquals(
+        Base64.getEncoder().encodeToString(signer.getPublic().getEncoded()),
+        service.keys(token).get(0).get("publicKey"));
+    assertEquals(2, service.receipts(token).size());
+    assertTrue(
+        mongo.findAll(PortalReceipt.class).stream()
+            .allMatch(r -> signingKey.equals(r.getKeyId().toHexString())));
+  }
+
+  @Test
+  void mobileEvidenceDoesNotReplaceExistingStaffConsent() throws Exception {
+    String module = consentRegistration(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    service.complete(token, (String) challenge.get("id"), sign(challenge));
+    var existing = mongo.findById("synthetic-dental", DentalRecord.class);
+    existing.setConsentAt("2026-01-01T10:00:00");
+    existing.setConsentBy(staff.toHexString());
+    mongo.save(existing);
+    var view = service.dental(token, registration.getId().toHexString(), module);
+    assertEquals(existing.getConsentAt(), view.get("consentAt"));
+    assertNull(view.get("consentSource"));
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"signature", "record", "text"})
+  void clinicalConsentRejectsMismatchedOrInvalidEvidence(String change) throws Exception {
+    String module = receivedDentalReferral(), token = active();
+    enroll(token);
+    Map<String, Object> challenge = consent(token, module);
+    service.complete(token, (String) challenge.get("id"), sign(challenge));
+    PortalReceipt receipt = mongo.findAll(PortalReceipt.class).get(0);
+    if (change.equals("signature")) receipt.setSignature("invalid");
+    if (change.equals("record")) receipt.setRecordId("another-record");
+    if (change.equals("text")) receipt.setConsentText("different text");
+    mongo.save(receipt);
+    assertNull(service.dental(token, registration.getId().toHexString(), module).get("consentAt"));
   }
 
   KeyPair signer;
@@ -350,7 +654,7 @@ class PatientPortalMongoTest {
     assertEquals(patientId, mongo.findAll(PortalAccount.class).get(0).getId());
     String token = service.login(p.getIdentifier(), "Patient123", "test").get("token").toString();
     assertEquals("Synthetic patient", service.me(token).get("name"));
-    assertEquals(false, service.me(token).get("selfConsentEligible"));
+    assertEquals(true, service.me(token).get("selfConsentEligible"));
   }
 
   @Test

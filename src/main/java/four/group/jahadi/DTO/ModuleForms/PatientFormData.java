@@ -19,4 +19,12 @@ public class PatientFormData {
     private String time;
     private String sampleInfoDesc;
     private Integer fileIndex;
+    /** Preserve only an already stored file on this question in the current patient/form. */
+    private boolean retainExistingFile;
+    private String existingFileToken;
+
+    public PatientFormData(ObjectId questionId, Object answer, String desc, String report,
+            String reason, String time, String sampleInfoDesc, Integer fileIndex) {
+        this(questionId, answer, desc, report, reason, time, sampleInfoDesc, fileIndex, false, null);
+    }
 }

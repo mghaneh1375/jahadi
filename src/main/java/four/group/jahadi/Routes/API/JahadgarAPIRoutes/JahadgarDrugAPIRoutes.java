@@ -240,8 +240,8 @@ public class JahadgarDrugAPIRoutes extends Router {
             @RequestParam(required = false, name = "maxAvailableCount") Integer maxAvailableCount,
             @RequestParam(required = false, name = "drugLocation") String drugLocation,
             @RequestParam(required = false, name = "drugType") String drugType,
-            @RequestParam(required = false, name = "fromExpireAt") LocalDateTime fromExpireAt,
-            @RequestParam(required = false, name = "toExpireAt") LocalDateTime toExpireAt,
+            @RequestParam(required = false, name = "fromExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromExpireAt,
+            @RequestParam(required = false, name = "toExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime toExpireAt,
             @RequestParam(required = false, name = "boxNo") String boxNo,
             @RequestParam(required = false, name = "shelfNo") String shelfNo
     ) throws UnAuthException, NotActivateAccountException {
@@ -274,8 +274,8 @@ public class JahadgarDrugAPIRoutes extends Router {
             @RequestParam(required = false, name = "maxAvailableCount") Integer maxAvailableCount,
             @RequestParam(required = false, name = "drugLocation") String drugLocation,
             @RequestParam(required = false, name = "drugType") String drugType,
-            @RequestParam(required = false, name = "fromExpireAt") LocalDateTime fromExpireAt,
-            @RequestParam(required = false, name = "toExpireAt") LocalDateTime toExpireAt,
+            @RequestParam(required = false, name = "fromExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromExpireAt,
+            @RequestParam(required = false, name = "toExpireAt") @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime toExpireAt,
             @RequestParam(required = false, name = "boxNo") String boxNo,
             @RequestParam(required = false, name = "shelfNo") String shelfNo
     ) {

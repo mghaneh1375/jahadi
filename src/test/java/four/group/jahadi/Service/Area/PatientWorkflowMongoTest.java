@@ -16,6 +16,8 @@ import four.group.jahadi.Models.Area.*;
 import four.group.jahadi.Models.Module;
 import four.group.jahadi.Models.Patient;
 import four.group.jahadi.Models.Question.SimpleQuestion;
+import four.group.jahadi.Models.Question.Question;
+import four.group.jahadi.Models.Question.CheckListGroupQuestion;
 import four.group.jahadi.Models.Question.MultiAnswerQuestion;
 import four.group.jahadi.Models.SubModule;
 import four.group.jahadi.Models.Trip;
@@ -332,5 +334,71 @@ class PatientWorkflowMongoTest {
         value.setStartAt(LocalDateTime.now().minusDays(1)); value.setEndAt(LocalDateTime.now().plusDays(1));
         value.setDates(List.of(new AreaDates(LocalDateTime.now().minusHours(1), null)));
         return value;
+    }
+
+    private void existingUpload(boolean required, boolean supplemental) {
+        Module module=template.findById(moduleId,Module.class);
+        Question question=supplemental
+            ? CheckListGroupQuestion.builder().id(new ObjectId()).questionType(QuestionType.CHECK_LIST)
+                .options(List.of(new four.group.jahadi.Utility.PairValue("yes","Yes")))
+                .canUploadFile(true).questions(List.of(SimpleQuestion.builder().id(questionId)
+                    .questionType(QuestionType.SIMPLE).answerType(AnswerType.TICK).required(required).build())).build()
+            : SimpleQuestion.builder().id(questionId).questionType(QuestionType.SIMPLE)
+                .answerType(AnswerType.UPLOAD).required(required).build();
+        module.getSubModules().get(0).setQuestions(List.of(question));template.save(module);
+        var registration=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow();
+        var answer=PatientAnswer.builder().questionId(questionId).answer(supplemental?"yes":null)
+            .uploadedFile(supplemental?null:"synthetic-original.pdf")
+            .additionalUploadedFile(supplemental?"synthetic-additional.pdf":null).build();
+        var form=(PatientForm)PatientForm.builder().subModuleId(subModuleId).doctorId(doctor)
+            .answers(List.of(answer)).build().createId();
+        registration.getReferrals().get(0).setForms(List.of(form));registrations.save(registration);
+    }
+
+    @Test void nativeFormCanRetainExistingRequiredUploadWithoutAcceptingAClientFilename() {
+        existingUpload(true,false);
+        PatientFormData data=new PatientFormData(questionId,null,null,null,null,null,null,null);
+        data.setRetainExistingFile(true);
+        service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(data),null,false);
+        var saved=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow()
+            .getReferrals().get(0).getForms().get(0).getAnswers();
+        assertEquals("synthetic-original.pdf",saved.get(0).getUploadedFile());
+    }
+
+    @Test void nativeRetentionFlagDoesNotInventAMissingRequiredFile() {
+        existingUpload(true,false);
+        var registration=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow();
+        registration.getReferrals().get(0).setForms(List.of());registrations.save(registration);
+        PatientFormData data=new PatientFormData(questionId,null,null,null,null,null,null,null);data.setRetainExistingFile(true);
+        assertThrows(RuntimeException.class,()->service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(data),null,false));
+    }
+
+    @Test void nativeFormRetainsSupplementalUploadButLegacyOmissionStillClearsIt() {
+        existingUpload(false,true);
+        PatientFormData data=new PatientFormData(questionId,"yes",null,null,null,null,null,null);data.setRetainExistingFile(true);
+        service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(data),null,false);
+        var registration=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow();
+        assertEquals("synthetic-additional.pdf",registration.getReferrals().get(0).getForms().get(0).getAnswers().get(0).getAdditionalUploadedFile());
+        data.setRetainExistingFile(false);service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(data),null,false);
+        assertNull(registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow().getReferrals().get(0).getForms().get(0).getAnswers().get(0).getAdditionalUploadedFile());
+    }
+
+    @Test void repeatedFileRetentionUsesEachStoredAnswerToken() {
+        existingUpload(true,false);
+        Module module=template.findById(moduleId,Module.class);
+        var child=module.getSubModules().get(0).getQuestions().get(0);
+        module.getSubModules().get(0).setQuestions(List.of(MultiAnswerQuestion.builder()
+            .id(new ObjectId()).questionType(QuestionType.MULTI_ANSWER).questions(List.of(child)).build()));template.save(module);
+        var registration=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow();
+        PatientAnswer first=registration.getReferrals().get(0).getForms().get(0).getAnswers().get(0);
+        PatientAnswer second=PatientAnswer.builder().questionId(questionId).uploadedFile("synthetic-second.pdf").build();
+        registration.getReferrals().get(0).getForms().get(0).setAnswers(List.of(first,second));registrations.save(registration);
+        PatientFormData a=new PatientFormData(questionId,null,null,null,null,null,null,null);a.setRetainExistingFile(true);a.setExistingFileToken(first.getExistingFileToken());
+        PatientFormData b=new PatientFormData(questionId,null,null,null,null,null,null,null);b.setRetainExistingFile(true);b.setExistingFileToken(second.getExistingFileToken());
+        service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(a,b),null,false);
+        var answers=registrations.findByAreaIdAndPatientId(areaId,patientId).orElseThrow().getReferrals().get(0).getForms().get(0).getAnswers();
+        assertEquals("synthetic-original.pdf",answers.get(0).getUploadedFile());assertEquals("synthetic-second.pdf",answers.get(1).getUploadedFile());
+        a.setExistingFileToken("foreign-file-token");
+        assertThrows(RuntimeException.class,()->service.setPatientForm(doctor,areaId,moduleId,subModuleId,patientId,List.of(a),null,false));
     }
 }

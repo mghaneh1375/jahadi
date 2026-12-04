@@ -1,0 +1,23 @@
+<resources>
+    <style name="AppTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#0F766E</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#CCFBF1</item>
+        <item name="colorOnPrimaryContainer">#134E4A</item>
+        <item name="colorSecondary">#14B8A6</item>
+        <item name="colorSecondaryContainer">#CCFBF1</item>
+        <item name="colorOnSecondaryContainer">#134E4A</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#1F2937</item>
+        <item name="colorOnSurfaceVariant">#64748B</item>
+        <item name="colorOutline">#94A3B8</item>
+        <item name="android:colorBackground">#F3F7F7</item>
+        <item name="android:windowBackground">#F3F7F7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F3F7F7</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="fontFamily">@font/shabnam</item>
+        <item name="android:fontFamily">@font/shabnam</item>
+    </style>
+</resources>
