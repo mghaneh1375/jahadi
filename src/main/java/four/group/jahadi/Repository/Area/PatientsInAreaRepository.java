@@ -465,40 +465,24 @@ public interface PatientsInAreaRepository extends MongoRepository<PatientsInArea
                     "areaId: { $first: '$area_id' } " +
                     "} }",
 
+            // Resolve the permitted area set once. Keep this after patient deduplication:
+            // moving scope filtering earlier changes the legacy $first-area counting rule.
             "{ $lookup: { " +
                     "from: 'trip', " +
-                    "let: { areaId: '$area_id' }, " +
                     "pipeline: [ " +
-                    "{ $unwind: '$areas' }," +
-
-                    "{ $match: { " +
-                    "$expr: { " +
-                    "$eq: ['$areas._id', '$$areaId'] " +
-                    "} " +
-                    "} }," +
-
-                    "{ $match: { " +
-                    "$or: [ " +
-                    "{ $expr: { $eq: [?2, null] } }, " +
-                    "{ $expr: { $eq: ['$_id', ?2] } } " +
-                    "] " +
-                    "} }," +
-
-                    "{ $match: { " +
-                    "'groups_with_access.group_id': ?3 " +
-                    "} }," +
-
-                    "{ $project: { " +
-                    "_id: 1 " +
-                    "} }," +
-
-                    "{ $limit: 1 } " +
-
-                    "], " +
-                    "as: 'tripInfo' " +
+                    "{ $match: { 'groups_with_access.group_id': ?3 } }, " +
+                    "{ $match: { $expr: { $or: [ " +
+                    "{ $eq: [?2, null] }, { $eq: ['$_id', ?2] } " +
+                    "] } } }, " +
+                    "{ $project: { _id: 0, 'areas._id': 1 } }, " +
+                    "{ $unwind: '$areas' }, " +
+                    "{ $group: { _id: null, areaIds: { $addToSet: '$areas._id' } } } " +
+                    "], as: 'tripInfo' " +
                     "} }",
 
-            "{ $match: { $expr: { $gt: [ { $size: '$tripInfo' }, 0 ] } } }",
+            "{ $match: { $expr: { $in: [ '$area_id', " +
+                    "{ $ifNull: [ { $arrayElemAt: ['$tripInfo.areaIds', 0] }, [] ] } " +
+                    "] } } }",
 
             "{ $lookup: { " +
                     "from: 'patient', " +
