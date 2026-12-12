@@ -1,0 +1,274 @@
+{
+  "pipeline": [
+    {
+      "$match": {
+        "$expr": {
+          "$and": [
+            {
+              "$or": [
+                {
+                  "$eq": [
+                    "?0",
+                    null
+                  ]
+                },
+                {
+                  "$in": [
+                    "?0",
+                    {
+                      "$ifNull": [
+                        "$referrals.module_id",
+                        []
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$or": [
+                {
+                  "$eq": [
+                    "?1",
+                    null
+                  ]
+                },
+                {
+                  "$eq": [
+                    "$area_id",
+                    "?1"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "$unwind": {
+        "path": "$referrals",
+        "preserveNullAndEmptyArrays": false
+      }
+    },
+    {
+      "$match": {
+        "$expr": {
+          "$or": [
+            {
+              "$eq": [
+                "?0",
+                null
+              ]
+            },
+            {
+              "$eq": [
+                "$referrals.module_id",
+                "?0"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "$group": {
+        "_id": "$patient_id",
+        "area_id": {
+          "$first": "$area_id"
+        }
+      }
+    },
+    {
+      "$lookup": {
+        "from": "trip",
+        "let": {
+          "areaId": "$area_id"
+        },
+        "pipeline": [
+          {
+            "$unwind": "$areas"
+          },
+          {
+            "$match": {
+              "$expr": {
+                "$eq": [
+                  "$areas._id",
+                  "$$areaId"
+                ]
+              }
+            }
+          },
+          {
+            "$match": {
+              "$or": [
+                {
+                  "$expr": {
+                    "$eq": [
+                      "?2",
+                      null
+                    ]
+                  }
+                },
+                {
+                  "$expr": {
+                    "$eq": [
+                      "$_id",
+                      "?2"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "$match": {
+              "groups_with_access.group_id": "?3"
+            }
+          },
+          {
+            "$project": {
+              "_id": 1
+            }
+          },
+          {
+            "$limit": 1
+          }
+        ],
+        "as": "tripInfo"
+      }
+    },
+    {
+      "$match": {
+        "$expr": {
+          "$gt": [
+            {
+              "$size": "$tripInfo"
+            },
+            0
+          ]
+        }
+      }
+    },
+    {
+      "$lookup": {
+        "from": "patient",
+        "localField": "_id",
+        "foreignField": "_id",
+        "as": "patientInfo"
+      }
+    },
+    {
+      "$unwind": "$patientInfo"
+    },
+    {
+      "$facet": {
+        "total": [
+          {
+            "$count": "count"
+          }
+        ],
+        "male": [
+          {
+            "$match": {
+              "patientInfo.sex": "MALE"
+            }
+          },
+          {
+            "$count": "count"
+          }
+        ],
+        "female": [
+          {
+            "$match": {
+              "patientInfo.sex": "FEMALE"
+            }
+          },
+          {
+            "$count": "count"
+          }
+        ],
+        "child": [
+          {
+            "$match": {
+              "patientInfo.age_type": "CHILD"
+            }
+          },
+          {
+            "$count": "count"
+          }
+        ],
+        "adult": [
+          {
+            "$match": {
+              "patientInfo.age_type": "ADULT"
+            }
+          },
+          {
+            "$count": "count"
+          }
+        ]
+      }
+    },
+    {
+      "$project": {
+        "total": {
+          "$ifNull": [
+            {
+              "$arrayElemAt": [
+                "$total.count",
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "male": {
+          "$ifNull": [
+            {
+              "$arrayElemAt": [
+                "$male.count",
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "female": {
+          "$ifNull": [
+            {
+              "$arrayElemAt": [
+                "$female.count",
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "child": {
+          "$ifNull": [
+            {
+              "$arrayElemAt": [
+                "$child.count",
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "adult": {
+          "$ifNull": [
+            {
+              "$arrayElemAt": [
+                "$adult.count",
+                0
+              ]
+            },
+            0
+          ]
+        },
+        "_id": 0
+      }
+    }
+  ]
+}
